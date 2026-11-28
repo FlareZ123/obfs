@@ -50,7 +50,7 @@ async function observe(work){
  * @param {number} [rounds]
  * @param {boolean} [stability] Perform 51 longer 24,576-call paired trials of the selected 1,000-iteration operation only.
  * @param {boolean} [clientInitializationIncluded] Fetch and compile an uncached client ESM facade for every measured remote session.
- * @returns {Promise<{source:string,platform:NodeJS.Platform,node:string,batchSize:number,perObservationCalls:number,initializationExcluded:boolean,serverInitializationExcluded:boolean,clientInitializationIncluded:boolean,stability:boolean,cpuScope:string,rows:Row[]}>}
+ * @returns {Promise<{source:string,sourceCommit:string|null,platform:NodeJS.Platform,node:string,batchSize:number,perObservationCalls:number,initializationExcluded:boolean,serverInitializationExcluded:boolean,clientInitializationIncluded:boolean,stability:boolean,cpuScope:string,rows:Row[]}>}
  */
 async function run(rounds=13,stability=false,clientInitializationIncluded=false){
   if(!Number.isSafeInteger(rounds)||rounds<9||rounds>100)

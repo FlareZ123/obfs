@@ -130,7 +130,7 @@ async function closeResident(worker){
  *
  * @param {number} [rounds]
  * @param {boolean} [compact]
- * @returns {Promise<{source:string,node:string,platform:NodeJS.Platform,compact:boolean,initializationExcluded:boolean,rows:ResidentRow[],leafRows:ResidentRow[],strictCpuBreaches:number,strictWallBreaches:number,cpuSampleVerdict:'sample-breached'|'sample-unbreached',medianCpuPopulationsSupported:boolean}>}
+ * @returns {Promise<{source:string,sourceCommit:string|null,node:string,platform:NodeJS.Platform,compact:boolean,initializationExcluded:boolean,rows:ResidentRow[],leafRows:ResidentRow[],strictCpuBreaches:number,strictWallBreaches:number,cpuSampleVerdict:'sample-breached'|'sample-unbreached',medianCpuPopulationsSupported:boolean}>}
  */
 async function run(rounds=13,compact=false){
   if(!Number.isSafeInteger(rounds)||rounds<5||rounds>100)

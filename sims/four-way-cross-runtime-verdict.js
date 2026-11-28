@@ -43,6 +43,8 @@ const {familywiseBudgetBounds}=require('./familywise-budget-bound');
  * @param {BrowserFourWay} browser
  * @returns {{
  *   sourceCommit:string|null,
+ *   node:string,
+ *   platform:NodeJS.Platform,
  *   sourceHashesMatch:boolean,
  *   matchedSampleBoundaries:string[],
  *   familywise:ReturnType<typeof familywiseBudgetBounds>,
