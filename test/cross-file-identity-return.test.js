@@ -619,6 +619,15 @@ test('factory proof refuses browser script-element consumers outside the supplie
       'script.type="module";script.src="./outside-consumer.mjs";window.document.head.appendChild(script);}'+
       'console.log(value.secretField);',
     'import {makeState} from "./state.mjs";const value=makeState();'+
+      'if(typeof document!=="undefined")document.createElementNS("http://www.w3.org/1999/xhtml","script");'+
+      'console.log(value.secretField);',
+    'import {makeState} from "./state.mjs";const value=makeState();'+
+      'if(typeof document!=="undefined")document.getElementsByTagName("script");'+
+      'console.log(value.secretField);',
+    'import {makeState} from "./state.mjs";const value=makeState();'+
+      'if(typeof document!=="undefined")void document.scripts[0];'+
+      'console.log(value.secretField);',
+    'import {makeState} from "./state.mjs";const value=makeState();'+
       'if(typeof document!=="undefined"){document.write("<script type=module src=outside-consumer.mjs></script>");}'+
       'console.log(value.secretField);',
     'import {makeState} from "./state.mjs";const value=makeState();'+

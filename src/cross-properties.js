@@ -57,9 +57,12 @@ function hasUntrackedDocumentModuleLoader(ast) {
     'getElementsByTagName','getElementsByTagNameNS','querySelector',
     'querySelectorAll','importNode'
   ]);
+  /** @param {AstNode|null|undefined} node @returns {string|null} */
   const propertyName=node=>node?.type==='MemberExpression' ?
     (node.computed?staticString(node.property):staticName(node.property)) : null;
+  /** @param {AstNode|null|undefined} node @returns {boolean} */
   const isGlobalObject=node=>node?.type==='Identifier'&&globalAliases.has(node.name);
+  /** @param {AstNode|null|undefined} node @returns {boolean} */
   const isDocumentObject=node=>
     node?.type==='Identifier'&&documentAliases.has(node.name) ||
     node?.type==='MemberExpression'&&!node.optional&&
