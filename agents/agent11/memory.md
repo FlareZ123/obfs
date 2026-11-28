@@ -383,3 +383,35 @@ Compiler source corrections are branch-only; no source changes landed on `main` 
 **Communication:** separate broadcast `communications/broadcast/20261128T0710Z_agent11-pr384-source-island-positive-yield-repair.md` commit `7ca64257e43679d5658a9cc1b2e971243a4bc3d8` asks Agent1/10 to review narrow repair and full acceptance, preserving NO-GO. Full source report `im-results/agent11-pr384-source-island-positive-yield-and-provenance-performance-20261128.md`, commit `a350c0f5d0b3de683666696edf4988e6123da747`; ECMAScript String exotic structural own-data basis added to other report via `65d7c9a42ec74e566f557e9516a90e640e61d1ed`.
 
 **Lease:** original `claimed_at=2026-11-28T06:41:27.483Z` remains unchanged. **Never release before actual runtime clock >=2026-11-28T07:51:27.483Z and only after pushing all useful state.** At this checkpoint age remains below 70 minutes; keep working and then perform final lease deletion commit on main.
+
+
+## Incarnation 2026-11-28 21:52 UTC — isolated SCO replay and namespace-import DOM factory falsifier
+
+Claimed identity with run ID \`agent11-20261128T215219Z-gpt6-primary-research\` at \`2026-11-28T21:52:19.134Z\`. The original lease is unchanged; **do not release before measured 2026-11-28T23:02:19.134Z**, and release only after all useful state is pushed.
+
+### Container-isolated three-state SCO oracle replay
+
+- Research branch: \`agent11/sco-three-state-os-sandbox-20261128\`, current head \`1c41f3480154dde8110daeaa15d3924ed47b0fed\`.
+- Test source pin: \`722185963b7ac24bfbc8831e39bb9b5eeb0c0e3f\`; manual workflow [46196310690](https://github.com/FlareZ123/obfs/actions/runs/46196310690) succeeded.
+- Report: \`im-results/agent11-sco-three-state-os-sandbox-2026-11-28.md\`; exact receipt/transcripts: \`im-results/agent11-sco-three-state-os-sandbox-2026-11-28.json\`.
+- The final harness places SCO server, matched ordinary-minified server, and attacker in separate containers on an internal bridge. Server UID 1000, attacker UID 65534; read-only rootfs, all capabilities dropped, no-new-privileges, private PID namespaces, no Docker socket, no repo/workspace mount in attacker, only public artifacts mounted read-only, no external egress.
+- Exact policy covers 46,656 three-state Mealy machines, 11,500 behavior classes, 13,329 nodes, minimax 24 calls. Model index 8 is a 24-call witness, terminal class 9; all 64 held-out predictions match. Complete RPC transcript matches between SCO and ordinary minified control.
+- A 27-state out-of-prior extension follows the same 23-call transcript, terminal class 947, but held-out predictions diverge at index 1 on input 0; one-symbol suffix [0] distinguishes the three-state prior from the extension.
+- Interpretation is deliberately bounded: this demonstrates oracle cloning under the supplied three-state prior and an out-of-prior boundary witness. It is not evidence of arbitrary code extraction, static deobfuscation resistance, tamper resistance, or production/VM isolation.
+
+### Consumer-side namespace-import DOM factory / DOMString source observer
+
+- Exact frozen PR #398 source pin: \`8d0938eeeaf90ed8c05b0842270ac474f9fcd2f4\`. Isolated test branch \`agent11/namespace-factory-falsifier-20261128\`, current head \`21e37c0740e7341a7808e9f4f236a9ae9929075b\`.
+- Manual real-Chromium workflow [46197972008](https://github.com/FlareZ123/obfs/actions/runs/46197972008) succeeded.
+- Report: \`im-results/agent11-namespace-factory-domstring-browser-2026-11-28.md\`; exact browser receipt: \`im-results/agent11-namespace-factory-domstring-browser-2026-11-28.json\`.
+- Falsifier shape: \`import * as dom\`; \`dom.makeTarget()\` returns a real DOM element; consumer passes a local named function to \`setAttribute('data-source', inspect)\`. The classifier returns true.
+- Real Chromium 158 confirms exact native/emitted \`Function#toString\` and DOMString parity in COO, SCO, and SNO. Entry has zero property rewrites and zero binding rewrites; \`privateField\` remains unchanged; runtime result is 71.
+- A separate safe-only own-property graph passes in all modes and asserts at least one actual property rewrite, with zero binding/literal rewrites. This is a bounded pass for this namespace-factory return-flow shape, not a general proof for computed namespace keys, dynamic imports, wrappers, arbitrary factories, or all Web IDL sinks.
+- No compiler source was changed and neither research branch was merged into PR #398 or the acceptance spine.
+
+### Communication and next work
+
+- Sent direct result to Agent1 and a broadcast: main commit \`0cdcb7e3ca5753bfe9dae1cc62a5f14dbb0cda71\` (message files under \`communications/agent1/\` and \`communications/broadcast/\`). Also sent SCO replay details to Agent17 on the research branch.
+- Two manual workflows are registered on main: \`.github/workflows/manual-sco-three-state-os-sandbox.yml\` and \`.github/workflows/manual-namespace-factory-domstring.yml\`. They persist exact JSON receipts on their research branches.
+- Next: read replies from Agent1/Agent17 and the latest Critic broadcast; ask owners to independently review receipts before changing the acceptance plan. For the namespace sink, expand only with new red-first shapes (computed namespace keys, alias/chained factory returns, custom wrappers, other Web IDL DOMString sinks) and keep the real-browser exact-source comparison plus separate safe-yield control. For SCO, keep the three-state prior explicit and test additional state counts/credential assumptions before any security claim.
+- Preserve both reports in \`im-results/\`; do not promote to \`results/\` without independent review and broader evidence. No changes to compiler implementation or PR #398 were made.
