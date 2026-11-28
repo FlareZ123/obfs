@@ -1,0 +1,1674 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "722185963b7ac24bfbc8831e39bb9b5eeb0c0e3f",
+  "hostNodeVersion": "v22.23.4",
+  "dockerImage": "node:22.23.4-bookworm",
+  "dockerImageDigest": "node@sha256:7702d8aa4d5910871692af4480eb3ba86f23047a6417a44d857d06c95d060d3f",
+  "network": {
+    "driver": "bridge",
+    "internal": true
+  },
+  "policy": {
+    "modelCount": 46656,
+    "behaviorClassCount": 11500,
+    "minimaxQueries": 24,
+    "policyNodes": 13329,
+    "sha256": "66bb9fdb86be4e1c07bb3d4f19979a9adcee55098518896ec50b78e18821d366"
+  },
+  "cases": [
+    {
+      "name": "worst-case-24",
+      "modelIndex": 8,
+      "stateCount": 3,
+      "priorStateBound": 3,
+      "queries": 24,
+      "inputs": [
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        1
+      ],
+      "outputs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        0
+      ],
+      "terminalClass": 9,
+      "privateModuleSha256": "922b73b9ed8832f2d62c0510ec32a7bf410b6c983dbc90c3bf7b75452060711e",
+      "scoPublicClientSha256": "e3c3ca5f83339c022d0f2c6cd20da29987c1dfb3b13b699cea50bc6f72064d74",
+      "ordinaryPublicClientSha256": "cef454108aed0a7a8c10a6566d2f2c1fde8bda8c6bb1a4b2f1ee5e0c590b83b8",
+      "policySha256": "66bb9fdb86be4e1c07bb3d4f19979a9adcee55098518896ec50b78e18821d366",
+      "rpcTranscript": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 403,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":false,\"error\":\"Forbidden\"}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"me7389528965450d5732c075d\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        }
+      ],
+      "unauthorizedResponses": {
+        "sco": {
+          "status": 403,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "body": "{\"ok\":false,\"error\":\"Forbidden\"}"
+        },
+        "ordinary": {
+          "status": 403,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "body": "{\"ok\":false,\"error\":\"Forbidden\"}"
+        }
+      },
+      "heldout": {
+        "inputs": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        "predicted": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "actual": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "exact": true,
+        "firstMismatch": null
+      },
+      "isolation": {
+        "nodeVersion": "v22.23.4",
+        "uid": 65534,
+        "cwd": "/public",
+        "privateFileReadable": false,
+        "privateFileErrorCode": "ENOENT",
+        "hostPidVisible": false,
+        "dockerSocketPresent": false,
+        "repoMountPresent": false,
+        "workspaceMountPresent": false,
+        "publicMountPresent": true,
+        "sensitiveEnvKeys": [],
+        "internetReachable": false
+      },
+      "containers": {
+        "server": {
+          "user": "1000:1000",
+          "readonlyRootfs": true,
+          "droppedCapabilities": [
+            "ALL"
+          ],
+          "securityOptions": [
+            "no-new-privileges:true"
+          ],
+          "networkMode": "obfs-sco-isolated-2356-1795904566696",
+          "bindMounts": [
+            {
+              "destination": "/repo",
+              "readOnly": true
+            }
+          ]
+        },
+        "attacker": {
+          "user": "65534:65534",
+          "readonlyRootfs": true,
+          "droppedCapabilities": [
+            "ALL"
+          ],
+          "securityOptions": [
+            "no-new-privileges:true"
+          ],
+          "networkMode": "obfs-sco-isolated-2356-1795904566696",
+          "bindMounts": [
+            {
+              "destination": "/public",
+              "readOnly": true
+            }
+          ]
+        }
+      },
+      "wireMatched": true
+    },
+    {
+      "name": "27-state-out-of-prior",
+      "modelIndex": null,
+      "stateCount": 27,
+      "priorStateBound": 3,
+      "queries": 23,
+      "inputs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        1,
+        1,
+        0
+      ],
+      "outputs": [
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        1,
+        0,
+        1,
+        0,
+        1,
+        1,
+        0,
+        1,
+        1,
+        1,
+        0,
+        1,
+        1,
+        1
+      ],
+      "terminalClass": 947,
+      "privateModuleSha256": "f67aa500ea1fc745e1eb32589b67a9edb561b5b849bf425b54a24281e5fcb0aa",
+      "scoPublicClientSha256": "00ad6ee10a67263692fb1f798a7a7a0ce5eba16182128ac43bbbdeb54d9a1874",
+      "ordinaryPublicClientSha256": "d0ce2b84a4f83b6d796795ac09929a6239e81b574e3cecc9af1350db34fda54a",
+      "policySha256": "66bb9fdb86be4e1c07bb3d4f19979a9adcee55098518896ec50b78e18821d366",
+      "rpcTranscript": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 403,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":false,\"error\":\"Forbidden\"}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":0}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[1]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/obfs/rpc",
+            "headers": {
+              "content-type": "application/json",
+              "cookie": "session=legitimate"
+            },
+            "body": "{\"method\":\"m491e5cab0e20925edde54dec\",\"args\":[0]}"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff"
+            },
+            "body": "{\"ok\":true,\"value\":1}"
+          }
+        }
+      ],
+      "unauthorizedResponses": {
+        "sco": {
+          "status": 403,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "body": "{\"ok\":false,\"error\":\"Forbidden\"}"
+        },
+        "ordinary": {
+          "status": 403,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "body": "{\"ok\":false,\"error\":\"Forbidden\"}"
+        }
+      },
+      "heldout": {
+        "inputs": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        "predicted": [
+          1,
+          0,
+          1,
+          0,
+          1,
+          1,
+          0,
+          1,
+          1,
+          1,
+          0,
+          1,
+          0,
+          1,
+          1,
+          1,
+          1,
+          0,
+          1,
+          1,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          1,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          1,
+          0,
+          1,
+          1,
+          0,
+          1,
+          1,
+          1,
+          0,
+          1,
+          0,
+          1,
+          1,
+          1,
+          1,
+          0,
+          1,
+          1,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          1,
+          0,
+          1,
+          1
+        ],
+        "actual": [
+          1,
+          1,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          1,
+          0,
+          1,
+          0,
+          1,
+          1,
+          1,
+          0,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          1,
+          1,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          1,
+          0,
+          1,
+          0,
+          1,
+          1,
+          1,
+          0,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          0,
+          1,
+          0,
+          1
+        ],
+        "exact": false,
+        "firstMismatch": 1
+      },
+      "isolation": {
+        "nodeVersion": "v22.23.4",
+        "uid": 65534,
+        "cwd": "/public",
+        "privateFileReadable": false,
+        "privateFileErrorCode": "ENOENT",
+        "hostPidVisible": false,
+        "dockerSocketPresent": false,
+        "repoMountPresent": false,
+        "workspaceMountPresent": false,
+        "publicMountPresent": true,
+        "sensitiveEnvKeys": [],
+        "internetReachable": false
+      },
+      "containers": {
+        "server": {
+          "user": "1000:1000",
+          "readonlyRootfs": true,
+          "droppedCapabilities": [
+            "ALL"
+          ],
+          "securityOptions": [
+            "no-new-privileges:true"
+          ],
+          "networkMode": "obfs-sco-isolated-2356-1795904566696",
+          "bindMounts": [
+            {
+              "destination": "/repo",
+              "readOnly": true
+            }
+          ]
+        },
+        "attacker": {
+          "user": "65534:65534",
+          "readonlyRootfs": true,
+          "droppedCapabilities": [
+            "ALL"
+          ],
+          "securityOptions": [
+            "no-new-privileges:true"
+          ],
+          "networkMode": "obfs-sco-isolated-2356-1795904566696",
+          "bindMounts": [
+            {
+              "destination": "/public",
+              "readOnly": true
+            }
+          ]
+        }
+      },
+      "wireMatched": true
+    }
+  ]
+}
