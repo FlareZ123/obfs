@@ -129,7 +129,7 @@ function hasUntrackedDocumentModuleLoader(ast) {
         const tag=staticString(parent.arguments[1]);
         if(tag===null||tag.toLowerCase()==='script')found=true;
       } else {
-        const selector=staticString(node.arguments[
+        const selector=staticString(parent.arguments[
           method==='getElementsByTagNameNS'?1:0]);
         if(selector===null||/script/i.test(selector))found=true;
       }
