@@ -39,14 +39,14 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run LLM-disabled JSIMPLIFIER against minified and published math
         env:
-          OBFS_JSIMPLIFIER_ROOT: \${{ github.workspace }}/external/JSIMPLIFIER
-          OBFS_JSIMPLIFIER_REPORT: jsimplifier-\${{ runner.os }}.json
+          OBFS_JSIMPLIFIER_ROOT: ${{ github.workspace }}/external/JSIMPLIFIER
+          OBFS_JSIMPLIFIER_REPORT: jsimplifier-${{ runner.os }}.json
         run: node sims/jsimplifier-static-attacker.js
       - name: Upload external deobfuscator attack report
         uses: actions/upload-artifact@v4
         with:
-          name: jsimplifier-\${{ runner.os }}
-          path: jsimplifier-\${{ runner.os }}.json
+          name: jsimplifier-${{ runner.os }}
+          path: jsimplifier-${{ runner.os }}.json
           if-no-files-found: error
       - name: Verify public-byte minified function extraction
         run: node --test test/minified-control-static-attacker.test.js
