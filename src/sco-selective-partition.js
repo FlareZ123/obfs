@@ -1039,7 +1039,7 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
     'setUTCMinutes','setUTCMonth','setUTCSeconds','toDateString','toISOString',
     'toJSON','toLocaleDateString','toLocaleTimeString','toTimeString',
     'toUTCString','exec','test','compile','add','clear','delete','entries',
-    'forEach','get','has','keys','set','values','then','catch','finally',
+    'forEach','get','has','keys','set','values',
     'find','findIndex','filter','flat','flatMap','map','pop','push','reduce',
     'reduceRight','reverse','shift','sort','splice','unshift','join'
   ]);
