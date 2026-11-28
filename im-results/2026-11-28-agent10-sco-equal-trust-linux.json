@@ -1,0 +1,20 @@
+{
+  "source": "sims/sco-batch-equal-trust-attacker.js",
+  "sourceCommit": "97867a491a30f04e6d250584c1af46c7cd60b4f4",
+  "platform": "linux",
+  "node": "v22.23.5",
+  "generated": {
+    "sourceSha256": "8a78da05cc79d87f278cd0167b4c0dc5fd5fac865c817537f6f3fa38e6d8c026",
+    "sourceBytes": 1051,
+    "cloned": 32
+  },
+  "ordinaryMinified": {
+    "sourceSha256": "9e571b731a669a58f895a1130960340cb792e5280b00c7f2eedb3a987799163c",
+    "sourceBytes": 666,
+    "cloned": 32
+  },
+  "heldoutOutputsMatched": true,
+  "oneObservedWireBatchPerVariant": true,
+  "chromium": null,
+  "limitation": "Attacker controls a credentialed client and observes one real outgoing batch before direct replay. This establishes bounded online-relay equivalence for two matched-trust frontends, not private source extraction or full JavaScript semantic equivalence."
+}
