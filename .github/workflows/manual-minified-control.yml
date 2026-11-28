@@ -32,6 +32,8 @@ jobs:
           persist-credentials: false
       - name: Test pinned JSIMPLIFIER dependency preparation
         run: node --test test/jsimplifier-dependency-prep.test.js
+      - name: Test fail-closed cross-workflow acceptance decision
+        run: node --test test/acceptance-decision.test.js
       - name: Prepare exact pinned JSIMPLIFIER dependency graph
         run: node sims/prepare-jsimplifier-dependencies.js external/JSIMPLIFIER
       - name: Install pinned JSIMPLIFIER dependencies without lifecycle scripts
