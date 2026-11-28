@@ -64,7 +64,42 @@ A second focused run completed successfully on both platforms:
 
 The SCO rows preserve the intended initialization boundaries: resident/stability rows exclude server initialization, while fresh-client rows include client initialization. The one-iteration resident row exceeds the strict compute limit even with server initialization excluded. Fresh-client one-iteration overhead is also over budget on Linux and has over-budget plus unresolved pairs on Windows. Higher-work rows have supported median bounds, but isolated strict CPU breaches remain on Windows; the 51-pair stability row has one such breach.
 
-The SCO and SNO focused runs were produced from different candidate commits (`52df5f6...` and `6f35be5...` respectively). Their raw measurements are useful independent diagnostics, but they are not one same-SHA acceptance packet. The full acceptance workflow must regenerate all artifacts against one exact candidate commit.
+The earlier focused runs used different candidate commits, but the full run above has now regenerated the required SCO/SNO raw receipts against one exact SHA. Those full-run artifacts are the coherent basis for the acceptance decision.
+
+## Same-SHA full release-evidence run
+
+The full release workflow regenerated the SCO and SNO raw receipts against one exact candidate commit:
+
+- Workflow run: `46198477775` (`manual-release-evidence.yml`)
+- Candidate SHA recorded by all inspected raw receipts: `4a452e45cf1ad7c7a4f484c35bab4bb9be553aaf`
+- Runtime: Node `v22.23.4`
+- Raw artifact IDs: SCO Linux `15284413425`, SCO Windows `15285080724`, SNO Linux `15284522727`, SNO Windows `15284279769`
+
+The following are the same-SHA measurements from that full run, not the earlier focused runs.
+
+### SNO selected-leaf CPU
+
+| Platform | Variant | 40M leaf strict CPU pairs | 40M upper bound | 80M leaf strict CPU pairs | 80M upper bound | Total strict CPU breaches |
+|---|---|---:|---:|---:|---:|---:|
+| Linux | Resident | 13/13 | 26.054x | 13/13 | 31.820x | 26 |
+| Windows | Resident | 13/13 | 22.194x | 13/13 | 22.177x | 26 |
+| Linux | Compact | 0/13 | 2.313x | 4/13 | 2.662x | 4 |
+| Windows | Compact | 0/13 | 2.000x | 8/13 | 2.712x | 8 |
+
+All application-level SNO rows had zero strict CPU breaches. Their maximum upper bounds were 1.598x (Linux resident), 1.516x (Windows resident), 1.052x (Linux compact), and 1.469x (Windows compact). The SNO failures remain concentrated in the selected-leaf stress path.
+
+### SCO batch CPU
+
+| Platform | Variant | 1 iteration per call | 1,000 iterations per call | 51-pair stability |
+|---|---|---|---|---|
+| Linux | Resident | 13/13 over; 4.098x upper bound | 0/13 over; 1.291x | 0/51 over; 1.253x |
+| Windows | Resident | 11/13 over; 7.875x upper bound | 0/13 over; 1.857x | 0/51 over; 1.703x |
+| Linux | Fresh client | 13/13 over; 4.714x upper bound | 0/13 over; 1.359x | — |
+| Windows | Fresh client | 12/13 over; 7.813x upper bound | 1/13 over; 2.376x upper bound | — |
+
+These same-SHA receipts confirm that the one-iteration SCO paths breach the strict compute budget on both operating systems. The 1,000-iteration and stability populations are mostly supported, but Windows fresh-client still has one strict breach. A supported median bound does not waive that observed breach.
+
+The full workflow had produced all required release, attacker, SCO and SNO artifact bundles at the time of inspection. Full validation and the final acceptance-decision job were still running, so no final decision is asserted in this report yet.
 
 ## Interpretation
 
@@ -91,6 +126,6 @@ Focused validation:
 ## Limitations and next steps
 
 - Re-run the SNO workflow on the final acceptance-branch commit before using its receipts in a release decision; the recorded `sourceCommit` above is `6f35be5...`, and the gate intentionally rejects evidence from a different candidate SHA.
-- Regenerate the complete SCO and SNO artifact set against one exact final candidate SHA; the two focused runs above intentionally cannot be combined because their source commits differ.
+- Inspect the final acceptance-decision artifact and confirm all ten budget receipt hashes are present and source-pinned to `4a452e45...`.
 - Run the complete release-evidence workflow only after the focused producers and parser are stable. Preserve the current NO-GO posture until the complete gate evaluates the exact same candidate SHA.
 - Investigate and optimize the selected-leaf SNO path; do not weaken the 2.5x threshold to make this profile pass.
