@@ -1,0 +1,25 @@
+name: Manual release acceptance contract
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.4'
+      - name: Install declared dependencies
+        run: npm install --no-package-lock --ignore-scripts
+      - name: Exercise source-pinned acceptance and raw budget fixtures
+        run: node --test test/acceptance-decision.test.js
+      - name: Strict JSDoc for acceptance, SCO batch and SNO resident receipts
+        run: |
+          npx tsc -p jsconfig.external.json
+          npx tsc -p jsconfig.sno-resident.json
