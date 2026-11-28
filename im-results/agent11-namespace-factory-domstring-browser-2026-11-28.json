@@ -1,6 +1,6 @@
 {
   "baseSourceSha": "8d0938eeeaf90ed8c05b0842270ac474f9fcd2f4",
-  "testCommit": "85186c589b0db06a428fa5ef8c054d6684092a4f",
+  "testCommit": "060c075150d05c901923d0ea303c9fc04f79a183",
   "nodeVersion": "v22.23.4",
   "chromiumVersion": "Google Chrome 158.0.8127.36",
   "classifierDetected": true,
@@ -10,21 +10,60 @@
       "entryProperties": 0,
       "entryBindings": 0,
       "entryContainsPrivateField": true,
-      "emittedEntrySha256": "ca8741b13dd05fa8dfa43ff9d1ef8571b14514f13d2c862402c1c3f563e2001f"
+      "emittedEntrySha256": "ca8741b13dd05fa8dfa43ff9d1ef8571b14514f13d2c862402c1c3f563e2001f",
+      "nativeSource": "function privateBinding(){return owner.privateField;}",
+      "emittedSource": "function privateBinding(){return owner.privateField;}",
+      "nativeDirectSource": "function privateBinding(){return owner.privateField;}",
+      "emittedDirectSource": "function privateBinding(){return owner.privateField;}",
+      "nativeSourceValid": true,
+      "emittedSourceValid": true,
+      "nativeErrors": [],
+      "emittedErrors": [],
+      "nativeLoadError": null,
+      "emittedLoadError": null,
+      "sourceParity": true,
+      "nativeValue": 71,
+      "emittedValue": 71
     },
     {
       "mode": "sco",
       "entryProperties": 0,
       "entryBindings": 0,
       "entryContainsPrivateField": true,
-      "emittedEntrySha256": "ca8741b13dd05fa8dfa43ff9d1ef8571b14514f13d2c862402c1c3f563e2001f"
+      "emittedEntrySha256": "ca8741b13dd05fa8dfa43ff9d1ef8571b14514f13d2c862402c1c3f563e2001f",
+      "nativeSource": "function privateBinding(){return owner.privateField;}",
+      "emittedSource": "function privateBinding(){return owner.privateField;}",
+      "nativeDirectSource": "function privateBinding(){return owner.privateField;}",
+      "emittedDirectSource": "function privateBinding(){return owner.privateField;}",
+      "nativeSourceValid": true,
+      "emittedSourceValid": true,
+      "nativeErrors": [],
+      "emittedErrors": [],
+      "nativeLoadError": null,
+      "emittedLoadError": null,
+      "sourceParity": true,
+      "nativeValue": 71,
+      "emittedValue": 71
     },
     {
       "mode": "sno",
       "entryProperties": 0,
       "entryBindings": 0,
       "entryContainsPrivateField": true,
-      "emittedEntrySha256": "ca8741b13dd05fa8dfa43ff9d1ef8571b14514f13d2c862402c1c3f563e2001f"
+      "emittedEntrySha256": "ca8741b13dd05fa8dfa43ff9d1ef8571b14514f13d2c862402c1c3f563e2001f",
+      "nativeSource": "function privateBinding(){return owner.privateField;}",
+      "emittedSource": "function privateBinding(){return owner.privateField;}",
+      "nativeDirectSource": "function privateBinding(){return owner.privateField;}",
+      "emittedDirectSource": "function privateBinding(){return owner.privateField;}",
+      "nativeSourceValid": true,
+      "emittedSourceValid": true,
+      "nativeErrors": [],
+      "emittedErrors": [],
+      "nativeLoadError": null,
+      "emittedLoadError": null,
+      "sourceParity": true,
+      "nativeValue": 71,
+      "emittedValue": 71
     }
   ]
 }
