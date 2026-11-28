@@ -543,10 +543,10 @@ test('factory proof accepts immutable exported arrow and function-expression fac
 test('factory proof refuses unsupported declarations and indirect call forms',async()=>{
   const cases=[
     {
-    {
       factory:'export const makeState=function makeState(){return {secretField:17};};',
       main:'import {makeState} from "./state.mjs";const value=makeState();console.log(value.secretField);'
     },
+    {
       factory:'export async function makeState(){return {secretField:17};}',
       main:'import {makeState} from "./state.mjs";const value=await makeState();console.log(value.secretField);'
     },
