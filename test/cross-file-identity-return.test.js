@@ -533,7 +533,7 @@ test('factory proof accepts immutable exported arrow and function-expression fac
     'console.log(value.secretField);';
   const factories=[
     'export const makeState=()=>({secretField:17});',
-    'export const makeState=function makeState(){return {secretField:17};};'
+    'export const makeState=function createState(){return {secretField:17};};'
   ];
   for(const factory of factories)
     for(const mode of ['coo','sno','sco'])
@@ -543,6 +543,10 @@ test('factory proof accepts immutable exported arrow and function-expression fac
 test('factory proof refuses unsupported declarations and indirect call forms',async()=>{
   const cases=[
     {
+    {
+      factory:'export const makeState=function makeState(){return {secretField:17};};',
+      main:'import {makeState} from "./state.mjs";const value=makeState();console.log(value.secretField);'
+    },
       factory:'export async function makeState(){return {secretField:17};}',
       main:'import {makeState} from "./state.mjs";const value=await makeState();console.log(value.secretField);'
     },
@@ -585,4 +589,16 @@ test('factory proof refuses unsupported declarations and indirect call forms',as
   ];
   for(const item of cases)
     await checkFactory(item.factory,item.main,0,'coo');
+});
+
+test('factory proof refuses result roots from different scopes and mutable bindings',async()=>{
+  const factory='export function makeState(){return {secretField:17};}';
+  const cases=[
+    'import {makeState} from "./state.mjs";function left(){const first=makeState();return first.secretField;}'+
+      'function right(){const second=makeState();return second.secretField;}console.log(left()+right());',
+    'import {makeState} from "./state.mjs";let value=makeState();console.log(value.secretField);',
+    'import {makeState} from "./state.mjs";var value=makeState();console.log(value.secretField);'
+  ];
+  for(const main of cases)
+    await checkFactory(factory,main,0,'coo');
 });
