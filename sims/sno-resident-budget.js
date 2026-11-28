@@ -10,7 +10,6 @@ const {spawn}=require('node:child_process');
 const {createSnoLauncher}=require('../src');
 const {atomicWrite}=require('../src/atomic');
 const {pairedBudgetBound}=require('./paired-budget-bound');
-const {atomicWrite}=require('../src/atomic');
 const {emitSno}=require('./polyvariant-app-sno');
 
 /** @typedef {{kind:string,payload:string}[]} Records */
