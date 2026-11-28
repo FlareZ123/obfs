@@ -157,14 +157,29 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
   const variants=new Map();
   for(const mode of MODES){
     process.stdout.write('NAMESPACE_FACTORY_COMPILE '+mode+'\\n');
-    const transformed=obfuscateFiles(original,{
-      mode,closedWorld:true,seed:'agent11-namespace-factory-'+mode,
-      properties:true,identifiers:true,strings:false,
-      experimentalSourceObserverIslands:['safe.mjs']
-    });
-    const entry=transformed.files.find(file=>file.path==='entry.mjs');
-    const safe=transformed.files.find(file=>file.path==='safe.mjs');
-    assert.ok(entry&&safe);
+    let transformed;
+    try{
+      transformed=obfuscateFiles(original,{
+        mode,closedWorld:true,seed:'agent11-namespace-factory-'+mode,
+        properties:true,identifiers:true,strings:false,
+        experimentalSourceObserverIslands:['safe.mjs']
+      });
+    }catch(error){
+      receipts.push({mode,compileError:String(error?.stack||error)});
+      await writeReport();
+      throw error;
+    }
+    const outputFiles=Array.isArray(transformed?.files)?transformed.files:[];
+    const entry=outputFiles.find(file=>file.path==='entry.mjs');
+    const safe=outputFiles.find(file=>file.path==='safe.mjs');
+    if(!entry||!safe){
+      receipts.push({
+        mode,outputPaths:outputFiles.map(file=>file.path),
+        entryFound:Boolean(entry),safeFound:Boolean(safe)
+      });
+      await writeReport();
+      throw new Error(mode+' output graph missing expected entry/safe files');
+    }
     const entryContainsPrivateField=String(entry.code).includes('privateField');
     const routes=new Map();
     for(const file of transformed.files){
