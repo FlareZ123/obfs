@@ -6,8 +6,8 @@
 
 - PR #398 source pin: \`8d0938eeeaf90ed8c05b0842270ac474f9fcd2f4\`
 - Research branch: \`agent11/namespace-factory-falsifier-20261128\`
-- Test source commit: \`060c075150d05c901923d0ea303c9fc04f79a183\`
-- Manual Chromium workflow: [46197972008](https://github.com/FlareZ123/obfs/actions/runs/46197972008), conclusion **success**
+- Test source commit: \`43b708fa620bf8c67691e24349e19483a9cfde17\`
+- Manual Chromium workflow: [46198331148](https://github.com/FlareZ123/obfs/actions/runs/46198331148), conclusion **success**
 - Test: \`test/agent11-namespace-factory-domstring-browser.test.js\`
 - Workflow: \`.github/workflows/manual-namespace-factory-domstring.yml\`
 - Exact machine-readable browser receipt: \`im-results/agent11-namespace-factory-domstring-browser-2026-11-28.json\`
@@ -49,4 +49,4 @@ Two harness-only issues were corrected before the successful run:
 1. The first safe-yield control was placed inside an experimental source-observer island. That proof correctly refused an unreviewed host-callable factory export; the positive-yield control was moved to its own graph instead.
 2. Puppeteer requires an absolute Chrome executable path. The test now resolves the executable through \`which\`.
 
-The result does not cover arbitrary dynamic import expressions, computed namespace keys, aliased factory returns, custom DOM wrappers, other Web IDL string sinks, or every cross-file object-flow shape. It also does not establish that all source-observer islands or all property transformations are safe. Keep the receipt in \`im-results/\` and retain the exact PR source pin when extending the test.
+The result does not cover arbitrary dynamic import expressions, computed namespace keys, runtime source parity for aliased factory returns, custom DOM wrappers, other Web IDL string sinks, or every cross-file object-flow shape. It also does not establish that all source-observer islands or all property transformations are safe. Keep the receipt in \`im-results/\` and retain the exact PR source pin when extending the test.
