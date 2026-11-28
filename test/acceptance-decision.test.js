@@ -512,7 +512,7 @@ test('unexpected artifact filenames cannot substitute for platform receipts',()=
   const hashes=artifactHashesFor(documents);
   hashes[0].name='untrusted-linux.json';
   const decision=evaluateAcceptance(
-    successfulJobs(),documents,candidateSha,hashes
+    successfulJobs(),documents,candidateSha,hashes,[]
   );
   assert.equal(decision.verdict,'RESEARCH-INCONCLUSIVE');
   assert.ok(decision.unresolved.some(value=>value.includes(
