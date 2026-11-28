@@ -67,8 +67,8 @@ async function listSourceFiles(root){
  *  packageLockSha256:string,
  *  preparedPackageJsonSha256:string,
  *  preparedPackageLockSha256:string,
- *  tsconfigSha256:string,
- *  preparedTsconfigSha256:string,
+ *  sourceImportOriginalSha256:string,
+ *  sourceImportPatchedSha256:string,
  *  licenseMetadataMismatch:boolean
  * }>}
  */
