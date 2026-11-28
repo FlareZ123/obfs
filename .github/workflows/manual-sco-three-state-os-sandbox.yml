@@ -1,0 +1,33 @@
+name: Manual SCO three-state OS-sandbox attack
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-attacker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.4'
+      - name: Install project dependencies
+        run: npm install --no-package-lock --ignore-scripts
+      - name: Record host and container runtime versions
+        run: |
+          node --version
+          docker version
+          docker info --format 'Docker server {{.ServerVersion}}'
+      - name: Run container-isolated attacker against generated SCO and matched minified control
+        run: node --test test/sco-three-state-os-sandbox.test.js
+      - name: Upload exact source-pinned isolation and attack receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sco-three-state-os-sandbox
+          path: artifacts/sco-three-state-os-sandbox.json
+          if-no-files-found: warn
