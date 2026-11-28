@@ -136,7 +136,8 @@ async function runEvidence(root){
   const revision=spawnSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'});
   assert.equal(revision.status,0,'Unable to verify JSIMPLIFIER checkout revision');
   assert.equal(revision.stdout.trim(),TOOL_COMMIT,'JSIMPLIFIER checkout is not the pinned source');
-  const packageJson=JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8'));
+  const packageText=await fs.readFile(path.join(root,'package.json'),'utf8');
+  const packageJson=JSON.parse(packageText);
   const licenseText=await fs.readFile(path.join(root,'LICENSE'),'utf8');
   const lockText=await fs.readFile(path.join(root,'package-lock.json'),'utf8');
   const {graphs}=await prepare();
@@ -194,7 +195,16 @@ async function runEvidence(root){
       licenseHeader:licenseText.split(/\r?\n/u).slice(0,2).join(' '),
       licenseMetadataMismatch:packageJson.license==='MIT'&&
         licenseText.includes('GNU GENERAL PUBLIC LICENSE'),
+      packageJsonSha256:process.env.JSIMPLIFIER_PACKAGE_SHA256??sha256(packageText),
       packageLockSha256:process.env.JSIMPLIFIER_LOCK_SHA256??sha256(lockText),
+      preparedPackageJsonSha256:
+        process.env.JSIMPLIFIER_PATCHED_PACKAGE_SHA256??sha256(packageText),
+      preparedPackageLockSha256:
+        process.env.JSIMPLIFIER_PATCHED_LOCK_SHA256??sha256(lockText),
+      dependencyPreparation:{
+        sourceCommit:process.env.JSIMPLIFIER_SOURCE_COMMIT??TOOL_COMMIT,
+        removedUnusedGeminiJs:process.env.JSIMPLIFIER_GEMINI_DEP_REMOVED==='true'
+      },
       mode:'--model=none --skip-dynamic-analysis --skip-mixed-analysis --skip-llm',
       originalMathSha256:sha256(graphs.native[0].code),
       minifiedMathSha256:sha256(graphs.minified[0].code),
