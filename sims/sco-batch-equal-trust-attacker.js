@@ -351,6 +351,7 @@ async function run(browser=false){
     }
     return {
       source:'sims/sco-batch-equal-trust-attacker.js',
+      sourceCommit:process.env.GITHUB_SHA??null,
       platform:process.platform,node:process.version,
       generated:{
         sourceSha256:generatedAttack.sourceSha256,
@@ -373,7 +374,11 @@ async function run(browser=false){
     else globalThis.window=beforeWindow;
   }
 }
-if(require.main===module)run(process.argv.includes('--browser')).then(value=>{
+if(require.main===module)run(process.argv.includes('--browser')).then(async value=>{
+  const output=JSON.stringify(value,null,2)+'\n';
+  if(process.env.OBFS_SCO_BATCH_EQUAL_TRUST_FILE){
+    await fs.writeFile(process.env.OBFS_SCO_BATCH_EQUAL_TRUST_FILE,output,'utf8');
+  }
   process.stdout.write('SCO_BATCH_EQUAL_TRUST '+JSON.stringify(value)+'\n');
 }).catch(error=>{
   process.stderr.write(String(error.stack||error)+'\n');
