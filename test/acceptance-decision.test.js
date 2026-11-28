@@ -44,6 +44,12 @@ function artifactHashesFor(documents){
  * @returns {Array<{name:string,sha256:string,document:Record<string,any>}>}
  */
 function passingAttackerEvidence(){
+  /**
+   * @param {string} name
+   * @param {Record<string,any>} document
+   * @param {number} index
+   * @returns {{name:string,sha256:string,document:Record<string,any>}}
+   */
   const record=(name,document,index)=>({
     name,sha256:String(index+3).repeat(64),document
   });
@@ -56,6 +62,7 @@ function passingAttackerEvidence(){
       published:{best:{cloneSucceeded:false}}
     }
   });
+  /** @param {'linux'|'win32'} platform @returns {Record<string,any>} */
   const sco=(platform)=>({
     sourceCommit:candidateSha,platform,
     heldoutOutputsMatched:true,
