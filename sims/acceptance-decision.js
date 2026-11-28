@@ -279,6 +279,9 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
         for(const mode of REQUIRED_SECURITY_MODES){
           if(!Object.hasOwn(values,mode)){
             unresolved.push(prefix+' security axis '+axis+' is missing '+mode);
+          }else if(typeof values[mode]!=='string'){
+            unresolved.push(prefix+' security axis '+axis+'.'+mode+
+              ' must be a string status');
           }
         }
         for(const mode of Object.keys(values)){
