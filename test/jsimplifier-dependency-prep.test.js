@@ -68,6 +68,9 @@ async function createFixture(source=`import {GoogleGenerativeAI} from '@google/g
     fs.writeFile(path.join(root,'package.json'),JSON.stringify(packageJson,null,2)+'\n'),
     fs.writeFile(path.join(root,'package-lock.json'),JSON.stringify(lock,null,2)+'\n'),
     fs.writeFile(path.join(root,'LICENSE'),'GNU GENERAL PUBLIC LICENSE\n'),
+    fs.writeFile(path.join(root,'tsconfig.json'),
+      '  "baseUrl": ".",\n  "paths": {\n    "babel-plugin-transform-beautifier": ["/src/plugins/babel/beautifier.d.ts"]\n  }\n'),
+
     fs.writeFile(path.join(root,'src','gemini.ts'),source+'\n')
   ]);
   const init=spawnSync('git',['init','--quiet',root],{encoding:'utf8'});
@@ -96,7 +99,11 @@ test('prepares the pinned unused dependency and preserves the direct Gemini SDK'
     assert.match(report.packageLockSha256,/^[0-9a-f]{64}$/u);
     assert.match(report.preparedPackageJsonSha256,/^[0-9a-f]{64}$/u);
     assert.match(report.preparedPackageLockSha256,/^[0-9a-f]{64}$/u);
+    assert.match(report.tsconfigSha256,/^[0-9a-f]{64}$/u);
+    assert.match(report.preparedTsconfigSha256,/^[0-9a-f]{64}$/u);
     assert.equal(report.licenseMetadataMismatch,true);
+    const tsconfig=await fs.readFile(path.join(root,'tsconfig.json'),'utf8');
+    assert.match(tsconfig,/"src\/\*": \["\.\/src\/\*"\]/u);
     assert.equal(pkg.dependencies['gemini-js'],undefined);
     assert.equal(pkg.dependencies['@google/generative-ai'],'^0.20.0');
     assert.equal(lock.packages[''].dependencies['gemini-js'],undefined);
