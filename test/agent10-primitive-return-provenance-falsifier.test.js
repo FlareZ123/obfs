@@ -145,3 +145,21 @@ test('SCO preserves own string reads through a local function declaration',()=>{
     "function identity(value){return value;} const text='abc'; return identity(text).length;",''
   ));
 });
+
+test('SCO detects realm-local member reads inside primitive-return helpers',()=>{
+  assert.throws(()=>partitionDirect(
+    "const text='abc'; const result=identity(text); return result.length;",
+    'function identity(value) { value.toString(); return value; }'
+  ),/realm-local prototype/u);
+  assert.throws(()=>partitionDirect(
+    "const text='abc'; return identity(text).length;",
+    'function identity(value) { return value.toString(); }'
+  ),/realm-local prototype/u);
+});
+
+test('SCO refuses member reads from local helpers whose return type is not proven',()=>{
+  assert.throws(()=>partitionDirect(
+    "return makeObject().length;",
+    'function makeObject() { return {length:1}; }'
+  ),/realm-local prototype/u);
+});
