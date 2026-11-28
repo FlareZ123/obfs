@@ -202,6 +202,9 @@ async function runEvidence(root){
         process.env.JSIMPLIFIER_PATCHED_PACKAGE_SHA256??sha256(packageText),
       preparedPackageLockSha256:
         process.env.JSIMPLIFIER_PATCHED_LOCK_SHA256??sha256(lockText),
+      tsconfigSha256:process.env.JSIMPLIFIER_TSCONFIG_SHA256??null,
+      preparedTsconfigSha256:
+        process.env.JSIMPLIFIER_PATCHED_TSCONFIG_SHA256??null,
       dependencyPreparation:{
         sourceCommit:process.env.JSIMPLIFIER_SOURCE_COMMIT??TOOL_COMMIT,
         removedUnusedGeminiJs:process.env.JSIMPLIFIER_GEMINI_DEP_REMOVED==='true'
