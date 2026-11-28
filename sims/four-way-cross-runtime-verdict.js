@@ -11,7 +11,7 @@ const {familywiseBudgetBounds}=require('./familywise-budget-bound');
  *   minifiedStaticRecovery:{recovered:number},
  *   publishedStaticRecovery:{recovered:number,comparisons:number},
  *   matchedStaticDecision:{attackAdvantage:'supported'|'contradicted'|'inconclusive',measurementReady:boolean},
- *   candidateDecision:{attackAdvantage:'supported'|'contradicted'|'inconclusive'},
+ *   candidateDecision:{attackAdvantage:'supported'|'contradicted'|'inconclusive',auditStatus:'not-integrated'},
  *   rows:Array<{events:number,timingMs:VariantTimes}>
  * }} NodeFourWay
  */
