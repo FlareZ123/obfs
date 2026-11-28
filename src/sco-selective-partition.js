@@ -1015,7 +1015,7 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
   });
   /** @type {Set<string>} */
   const primitiveAliases=new Set();
-  /** Exact primitive kinds for uniquely bound const aliases. */
+  /** @type {Map<string,string|null>} Exact primitive kinds for uniquely bound const aliases. */
   const primitiveAliasKinds=new Map();
   // These names are inherited by ordinary objects or primitive wrappers in
   // standard realms. A call/new result with no local return proof may be a
@@ -1139,7 +1139,7 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
       if(escaped)ambiguousPrimitiveFunctions.add(name);
     }
   }
-  /** @param {import('./ast').AstNode} target @param {Set<string>} names @returns {boolean} */
+  /** @param {import('./ast').AstNode|null|undefined} target @param {Set<string>} names @returns {boolean} */
   function writesPrimitiveParameter(target,names){
     if(!target)return false;
     if(target.type==='Identifier')return names.has(target.name);
@@ -1151,7 +1151,7 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
       (/** @type {import('./ast').AstNode|null} */ item)=>writesPrimitiveParameter(item,names));
     if(target.type==='ObjectPattern')return target.properties.some(
       (/** @type {import('./ast').AstNode} */ property)=>
-        writesPrimitiveParameter(property.type==='RestElement'?property.argument:property.value,names));
+        writesPrimitiveParameter(property.type==='RestElement'?property.argument:property.value??null,names));
     return false;
   }
   /**
@@ -1243,8 +1243,8 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
         return 'string';
       case 'Identifier':
         if(expression.name==='undefined')return 'nullish';
-        if(aliases?.has(expression.name))return aliases.get(expression.name);
-        if(primitiveAliasKinds.has(expression.name))return primitiveAliasKinds.get(expression.name);
+        if(aliases?.has(expression.name))return aliases.get(expression.name)??null;
+        if(primitiveAliasKinds.has(expression.name))return primitiveAliasKinds.get(expression.name)??null;
         return primitiveAliases.has(expression.name)?'primitive':null;
       case 'MemberExpression': {
         if(expression.object.type==='Identifier'&&functionNames.has(expression.object.name)){
