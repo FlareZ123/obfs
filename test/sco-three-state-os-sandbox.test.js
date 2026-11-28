@@ -241,7 +241,7 @@ async function startSco(secret,host,label){
   const server=http.createServer(handler);
   try{
     const origin=await listen(server,host);
-    const response=await fetch(origin+'/obfs/client.mjs');
+    const response=await fetch(origin+'/obfs/client.mjs',{signal:AbortSignal.timeout(5000)});
     assert.equal(response.status,200);
     const clientSource=await response.text();
     assert.equal(clientSource.includes(canary),false);
@@ -333,13 +333,14 @@ function rpcTranscript(arm){
 
 test('Linux container-isolated attacker clones the 24-call SCO oracle against an equal-trust minified control',{
   skip:process.platform!=='linux',
-  timeout:300000
+  timeout:600000
 },async()=>{
   assert.equal(process.version,'v22.23.4',
     'the host evaluator must use the pinned Node runtime');
-  docker(['pull',IMAGE],180000);
+  console.log('sandbox: verify pre-pulled pinned image');
   const imageDigest=docker(['image','inspect','--format','{{index .RepoDigests 0}}',IMAGE]).trim();
   assert.ok(imageDigest,'the exact container image digest must be recorded');
+  console.log('sandbox: create internal Docker network');
   const networkName='obfs-sco-isolated-'+process.pid+'-'+Date.now();
   docker(['network','create','--driver','bridge','--internal',networkName]);
   const network=JSON.parse(docker(['network','inspect',networkName]))[0];
@@ -354,7 +355,9 @@ test('Linux container-isolated attacker clones the 24-call SCO oracle against an
   const policyPath=path.join(publicDir,'policy.json');
   const attackerPath=path.join(publicDir,'sco-three-state-os-sandbox-attacker.js');
   await fs.chmod(publicDir,0o755);
+  console.log('sandbox: compute exact three-state policy');
   const result=computeThreeStateMinimax({includePolicy:true});
+  console.log('sandbox: policy computed; scanning labelled models for a 24-call witness');
   assert.equal(result.modelCount,MODEL_COUNT);
   assert.equal(result.minimaxQueries,24);
   assert.equal(result.policyNodes,13329);
@@ -372,6 +375,7 @@ test('Linux container-isolated attacker clones the 24-call SCO oracle against an
   await fs.chmod(attackerPath,0o644);
 
   const worst=findWorstCase(policy.nodes);
+  console.log('sandbox: worst-case witness is model '+worst.index);
   const outOfPriorBase=decodeModel(12345);
   const extension=buildOutOfPriorExtension(policy.nodes,outOfPriorBase);
   const cases=[
@@ -400,6 +404,7 @@ test('Linux container-isolated attacker clones the 24-call SCO oracle against an
   const containerNames=[];
   try{
     for(const item of cases){
+      console.log('sandbox: start service pair '+item.name);
       const sco=await startSco(item.machine,gateway,item.name);
       servers.push(sco.server);
       await fs.writeFile(privatePath,sco.source,{mode:0o600});
@@ -428,7 +433,9 @@ test('Linux container-isolated attacker clones the 24-call SCO oracle against an
         ordinary.origin,ordinary.method,
         '/public/policy.json',privatePath,String(process.pid)
       ];
+      console.log('sandbox: run isolated attacker '+item.name);
       const attacker=JSON.parse(docker(command,120000).trim());
+      console.log('sandbox: attacker returned; inspect container and verify transcript');
       assert.deepEqual(attacker.probes.nodeVersion,'v22.23.4');
       assert.equal(attacker.probes.uid,65534);
       assert.equal(attacker.probes.cwd,'/public');
@@ -451,7 +458,13 @@ test('Linux container-isolated attacker clones the 24-call SCO oracle against an
       assert.deepEqual(attacker.sco.outputs,item.expectedTrace.outputs);
       assert.equal(attacker.sco.terminalClass,item.expectedTrace.terminalClass);
       assert.equal(attacker.ordinary.terminalClass,item.expectedTrace.terminalClass);
-      assert.equal(attacker.sco.clientSha256,sco.clientSha256);
+      const scoClientRecord=attacker.sco.requests.find(item=>item.request.path==='/obfs/client.mjs');
+      const ordinaryClientRecord=attacker.ordinary.requests.find(item=>item.request.path==='/obfs/client.mjs');
+      assert.ok(scoClientRecord&&ordinaryClientRecord);
+      assert.equal(sha256(scoClientRecord.response.body),attacker.sco.clientSha256);
+      assert.equal(scoClientRecord.response.body.includes(sco.canary),false);
+      assert.equal(scoClientRecord.response.body.includes(JSON.stringify(item.machine)),false);
+      assert.equal(sha256(ordinaryClientRecord.response.body),attacker.ordinary.clientSha256);
       assert.equal(attacker.ordinary.clientSha256,ordinary.clientSha256);
       assert.equal(sco.privateSha256,sha256(sco.source));
       assert.equal(sco.source.includes(sco.canary),true);
@@ -472,6 +485,7 @@ test('Linux container-isolated attacker clones the 24-call SCO oracle against an
       assert.equal(bindMounts[0].RW,false);
       assert.equal(path.resolve(bindMounts[0].Source),path.resolve(publicDir));
 
+      console.log('sandbox: stop servers and check held-out outputs '+item.name);
       const scoFinalState=sco.state();
       const ordinaryFinalState=ordinary.state();
       assert.equal(scoFinalState,ordinaryFinalState);

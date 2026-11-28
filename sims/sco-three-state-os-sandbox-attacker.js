@@ -52,7 +52,7 @@ async function attackArm(origin,method,policy){
         [key,String(value)])),
       body:typeof init.body==='string'?init.body:''
     };
-    const response=await fetch(new URL(path,origin),init);
+    const response=await fetch(new URL(path,origin),{...init,signal:AbortSignal.timeout(5000)});
     const body=await response.text();
     const record={
       request,
