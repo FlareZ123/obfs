@@ -39,24 +39,74 @@ function artifactHashesFor(documents){
 }
 
 /**
+ * Synthetic schema-only positive control. The current four-way experiment
+ * reports auditStatus=not-integrated and cannot produce this external receipt.
+ * @returns {Array<{name:string,sha256:string,document:Record<string,any>}>}
+ */
+function passingAttackerEvidence(){
+  const record=(name,document,index)=>({
+    name,sha256:String(index+3).repeat(64),document
+  });
+  const jsimplifier=platform=>({
+    toolCommit:'eaa72ae63758957ac95b2f5e3391fefb96827987',
+    candidateSourceCommit:candidateSha,
+    dependencyPreparation:{removedUnusedGeminiJs:true},
+    results:{
+      minified:{best:{cloneSucceeded:true}},
+      published:{best:{cloneSucceeded:false}}
+    }
+  });
+  const sco=(platform)=>({
+    sourceCommit:candidateSha,platform,
+    heldoutOutputsMatched:true,
+    oneObservedWireBatchPerVariant:true,
+    generated:{cloned:32},
+    ordinaryMinified:{cloned:32},
+    chromium:null
+  });
+  return [
+    record('jsimplifier-Linux/jsimplifier-Linux.json',jsimplifier('linux'),0),
+    record('jsimplifier-Windows/jsimplifier-Windows.json',jsimplifier('win32'),1),
+    record('four-way-cross-runtime-Linux/four-way-cross-runtime-Linux.json',{
+      sourceCommit:candidateSha,
+      sourceHashesMatch:true,
+      staticAttackerVerdict:'resisted',
+      candidateAttackAdvantage:'supported',
+      candidateAuditStatus:'externally-audited',
+      candidateChoice:'accept',
+      strictComputeBudget:'sample-supported'
+    },2),
+    record('sco-equal-trust-Linux/sco-equal-trust-Linux.json',sco('linux'),3),
+    record('sco-equal-trust-Windows/sco-equal-trust-Windows.json',sco('win32'),4),
+    record('sco-equal-trust-browser-Linux/sco-equal-trust-browser-Linux.json',{
+      ...sco('linux'),
+      chromium:{executed:true,heldoutCount:32,cookieHttpOnly:true}
+    },5)
+  ];
+}
+
+/**
  * @param {Array<Record<string,any>>} documents
  * @param {Record<string,string>} [jobs]
+ * @param {Array<{name:string,sha256:string,document:unknown}>} [attackerEvidence]
  */
-function decide(documents,jobs=successfulJobs()){
+function decide(documents,jobs=successfulJobs(),attackerEvidence=passingAttackerEvidence()){
   return evaluateAcceptance(
-    jobs,documents,candidateSha,artifactHashesFor(documents)
+    jobs,documents,candidateSha,artifactHashesFor(documents),attackerEvidence
   );
 }
 
 /**
  * Execute the actual CLI in an isolated working directory.
  * @param {Array<Record<string,any>>} documents
- * @param {{malformed?:boolean,missingDirectory?:boolean,jobs?:Record<string,string>}} [options]
+ * @param {{malformed?:boolean,missingDirectory?:boolean,jobs?:Record<string,string>,attackerEvidence?:Array<{name:string,sha256:string,document:unknown}>}} [options]
  * @returns {Promise<{status:number|null,stdout:string,stderr:string,decision:any}>}
  */
 async function runCli(documents,options={}){
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-acceptance-'));
   const evidenceDirectory=path.join(directory,'release-evidence');
+  const attackerDirectory=path.join(directory,'attacker-evidence');
+  const attackerEvidence=options.attackerEvidence??passingAttackerEvidence();
   const decisionPath=path.join(directory,'acceptance-decision.json');
   if(!options.missingDirectory){
     await fs.mkdir(evidenceDirectory);
@@ -73,6 +123,11 @@ async function runCli(documents,options={}){
       '{ malformed'
     );
   }
+  for(const record of attackerEvidence){
+    const file=path.join(attackerDirectory,...record.name.split('/'));
+    await fs.mkdir(path.dirname(file),{recursive:true});
+    await fs.writeFile(file,JSON.stringify(record.document));
+  }
   const scriptPath=path.resolve(__dirname,'../sims/acceptance-decision.js');
   const result=spawnSync(process.execPath,[scriptPath],{
     cwd:directory,
@@ -81,6 +136,7 @@ async function runCli(documents,options={}){
       ...process.env,
       OBFS_ACCEPTANCE_EXPECTED_SHA:candidateSha,
       OBFS_ACCEPTANCE_EVIDENCE_DIR:evidenceDirectory,
+      OBFS_ACCEPTANCE_ATTACKER_EVIDENCE_DIR:attackerDirectory,
       OBFS_ACCEPTANCE_DECISION_FILE:decisionPath,
       OBFS_ACCEPTANCE_JOB_RESULTS:JSON.stringify(options.jobs||successfulJobs())
     }
@@ -162,6 +218,59 @@ test('GO requires exact-source evidence from both supported platforms',()=>{
   assert.deepEqual(decision.platforms,['linux','win32']);
   assert.deepEqual(decision.blockers,[]);
   assert.deepEqual(decision.unresolved,[]);
+});
+
+test('a green matched-minifier job cannot replace missing attacker artifacts',()=>{
+  const decision=decide([
+    passingDocument('linux'),passingDocument('win32')
+  ],successfulJobs(),[]);
+  assert.equal(decision.verdict,'RESEARCH-INCONCLUSIVE');
+  assert.ok(decision.unresolved.some(value=>value.includes(
+    'Missing required attacker evidence artifact four-way-cross-runtime-Linux')));
+});
+
+test('a matched-minifier rejection blocks a receipt that claims GO',()=>{
+  const evidence=passingAttackerEvidence();
+  const fourWay=evidence.find(item=>item.name.startsWith('four-way-cross-runtime'));
+  assert.ok(fourWay);
+  fourWay.document.candidateChoice='reject';
+  fourWay.document.candidateAttackAdvantage='contradicted';
+  fourWay.document.staticAttackerVerdict='reconstructed';
+  const decision=decide([
+    passingDocument('linux'),passingDocument('win32')
+  ],successfulJobs(),evidence);
+  assert.equal(decision.verdict,'RELEASE-BLOCKED');
+  assert.ok(decision.blockers.some(value=>value.includes(
+    'rejects the candidate against the matched minifier')));
+});
+
+test('a declared but unaudited four-way advantage cannot authorize GO',()=>{
+  const evidence=passingAttackerEvidence();
+  const fourWay=evidence.find(item=>item.name.startsWith('four-way-cross-runtime'));
+  assert.ok(fourWay);
+  fourWay.document.candidateChoice='inconclusive';
+  fourWay.document.candidateAttackAdvantage='inconclusive';
+  fourWay.document.candidateAuditStatus='not-integrated';
+  fourWay.document.staticAttackerVerdict='inconclusive';
+  const decision=decide([
+    passingDocument('linux'),passingDocument('win32')
+  ],successfulJobs(),evidence);
+  assert.equal(decision.verdict,'RESEARCH-INCONCLUSIVE');
+  assert.ok(decision.unresolved.some(value=>value.includes(
+    'no trusted external attacker-cost audit')));
+});
+
+test('a published-code JSIMPLIFIER clone blocks GO',()=>{
+  const evidence=passingAttackerEvidence();
+  const js=evidence.find(item=>item.name.startsWith('jsimplifier-Linux'));
+  assert.ok(js);
+  js.document.results.published.best.cloneSucceeded=true;
+  const decision=decide([
+    passingDocument('linux'),passingDocument('win32')
+  ],successfulJobs(),evidence);
+  assert.equal(decision.verdict,'RELEASE-BLOCKED');
+  assert.ok(decision.blockers.some(value=>value.includes(
+    'successfully reconstructs the published obfuscated graph')));
 });
 
 test('the CLI exits successfully only for the all-requirements-passing positive fixture',async()=>{
