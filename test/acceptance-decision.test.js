@@ -56,9 +56,9 @@ function passingAttackerEvidence(){
   const jsimplifier=()=>({
     toolCommit:'eaa72ae63758957ac95b2f5e3391fefb96827987',
     candidateSourceCommit:candidateSha,
-    tsconfigSha256:'a'.repeat(64),
-    preparedTsconfigSha256:'b'.repeat(64),
-    dependencyPreparation:{removedUnusedGeminiJs:true,sourceAliasAdded:true},
+    sourceImportOriginalSha256:'a'.repeat(64),
+    sourceImportPatchedSha256:'b'.repeat(64),
+    dependencyPreparation:{removedUnusedGeminiJs:true,sourceImportPatched:true},
     results:{
       minified:{best:{cloneSucceeded:true}},
       published:{best:{cloneSucceeded:false}}
