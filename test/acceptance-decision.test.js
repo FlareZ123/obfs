@@ -6,6 +6,8 @@ const os=require('node:os');
 const path=require('node:path');
 const {spawnSync}=require('node:child_process');
 const {test}=require('node:test');
+const {pairedBudgetBound}=require('../sims/paired-budget-bound');
+const {REQUIRED_BUDGET_ARTIFACTS}=require('../sims/acceptance-budget-evidence');
 const {
   evaluateAcceptance,REQUIRED_JOBS,REQUIRED_DIMENSIONS
 }=require('../sims/acceptance-decision');
@@ -56,6 +58,7 @@ function passingAttackerEvidence(){
   const jsimplifier=()=>({
     toolCommit:'eaa72ae63758957ac95b2f5e3391fefb96827987',
     candidateSourceCommit:candidateSha,
+    node:'v22.23.4',platform:'linux',
     sourceImportOriginalSha256:'a'.repeat(64),
     sourceImportPatchedSha256:'b'.repeat(64),
     dependencyPreparation:{removedUnusedGeminiJs:true,sourceImportPatched:true},
@@ -66,7 +69,7 @@ function passingAttackerEvidence(){
   });
   /** @param {'linux'|'win32'} platform @returns {Record<string,any>} */
   const sco=(platform)=>({
-    sourceCommit:candidateSha,platform,
+    sourceCommit:candidateSha,platform,node:'v22.23.4',
     heldoutOutputsMatched:true,
     oneObservedWireBatchPerVariant:true,
     generated:{cloned:32},
@@ -77,7 +80,7 @@ function passingAttackerEvidence(){
     record('jsimplifier-Linux/jsimplifier-Linux.json',jsimplifier(),0),
     record('jsimplifier-Windows/jsimplifier-Windows.json',jsimplifier(),1),
     record('four-way-cross-runtime-Linux/four-way-cross-runtime-Linux.json',{
-      sourceCommit:candidateSha,
+      sourceCommit:candidateSha,node:'v22.23.4',platform:'linux',
       sourceHashesMatch:true,
       staticAttackerVerdict:'resisted',
       candidateAttackAdvantage:'supported',
@@ -94,28 +97,104 @@ function passingAttackerEvidence(){
   ];
 }
 
+
+/**
+ * Synthetic raw performance receipts. Every record is tied to the candidate
+ * SHA, exact Node runtime, frozen workload dimensions and raw paired samples.
+ * @returns {Array<{name:string,sha256:string,document:Record<string,any>}>}
+ */
+function passingBudgetEvidence(){
+  /** @param {number} count @param {number} multiplier @param {number} base */
+  const pair=(count,multiplier,base)=>{
+    const native=Array.from({length:count},(_,i)=>base+i);
+    const protectedValues=native.map(value=>value*multiplier);
+    return {native,protectedValues,bound:pairedBudgetBound(native,protectedValues)};
+  };
+  /** @param {string} platform @param {'resident'|'stability'|'fresh-client'} variant */
+  const scoReport=(platform,variant)=>{
+    const stability=variant==='stability';
+    const fresh=variant==='fresh-client';
+    const rounds=stability?51:13;
+    const calls=stability?24576:12288;
+    const iterations=stability?[1000]:[1,1000];
+    const rows=iterations.map(iterationsPerCall=>{
+      const cpu=pair(rounds,1.1,10);
+      const wall=pair(rounds,1.2,20);
+      return {
+        iterationsPerCall,batchSize:1024,totalCalls:calls,
+        rawCpuMs:{native:cpu.native,batched:cpu.protectedValues},
+        rawWallMs:{native:wall.native,batched:wall.protectedValues},
+        cpuBound:cpu.bound,wallBound:wall.bound,
+        strictCpuOverBudgetPairs:0,unresolvedCpuPairs:0,
+        strictWallOverBudgetPairs:0
+      };
+    });
+    return {
+      source:'sims/sco-batch-resident-cpu.js',sourceCommit:candidateSha,
+      platform,node:'v22.23.4',batchSize:1024,perObservationCalls:calls,
+      initializationExcluded:!fresh,serverInitializationExcluded:true,
+      clientInitializationIncluded:fresh,stability,
+      cpuScope:'Synthetic paired CPU evidence for schema controls',rows
+    };
+  };
+  /** @param {number} events @param {number} repetitions */
+  const snoRow=(events,repetitions)=>{
+    const cpu=pair(13,1.1,10);
+    const wall=pair(13,1.2,20);
+    return {
+      events,repetitions,nativeMs:wall.native,snoMs:wall.protectedValues,
+      nativeCpuMs:cpu.native,snoCpuMs:cpu.protectedValues,
+      budget:wall.bound,cpuBudget:cpu.bound,
+      strictOverBudgetPairs:0,strictCpuOverBudgetPairs:0,
+      allOutputsEquivalent:true
+    };
+  };
+  const snoReport=(platform,compact)=>{
+    const leaf=compact?[[0,200000000],[0,400000000]]:
+      [[0,40000000],[0,80000000]];
+    return {
+      source:'sims/sno-resident-budget.js',sourceCommit:candidateSha,
+      node:'v22.23.4',platform,compact,initializationExcluded:true,
+      rows:[[1,50000],[50,2500],[1000,80],[10000,5]].map(([events,repetitions])=>
+        snoRow(events,repetitions)),
+      leafRows:leaf.map(([events,repetitions])=>snoRow(events,repetitions)),
+      strictCpuBreaches:0,strictWallBreaches:0,
+      cpuSampleVerdict:'sample-unbreached',medianCpuPopulationsSupported:true
+    };
+  };
+  return REQUIRED_BUDGET_ARTIFACTS.map((artifact,index)=>({
+    name:artifact.name,sha256:String(index+1).repeat(64),
+    document:artifact.kind==='sco-batch'?
+      scoReport(artifact.platform,/** @type {'resident'|'stability'|'fresh-client'} */(artifact.variant)):
+      snoReport(artifact.platform,artifact.variant==='compact')
+  }));
+}
+
 /**
  * @param {Array<Record<string,any>>} documents
  * @param {Record<string,string>} [jobs]
  * @param {Array<{name:string,sha256:string,document:Record<string,any>}>} [attackerEvidence]
+ * @param {Array<{name:string,sha256:string,document:Record<string,any>}>} [budgetEvidence]
  */
-function decide(documents,jobs=successfulJobs(),attackerEvidence=passingAttackerEvidence()){
+function decide(documents,jobs=successfulJobs(),attackerEvidence=passingAttackerEvidence(),budgetEvidence=passingBudgetEvidence()){
   return evaluateAcceptance(
-    jobs,documents,candidateSha,artifactHashesFor(documents),attackerEvidence
+    jobs,documents,candidateSha,artifactHashesFor(documents),attackerEvidence,budgetEvidence
   );
 }
 
 /**
  * Execute the actual CLI in an isolated working directory.
  * @param {Array<Record<string,any>>} documents
- * @param {{malformed?:boolean,missingDirectory?:boolean,jobs?:Record<string,string>,attackerEvidence?:Array<{name:string,sha256:string,document:Record<string,any>}>}} [options]
+ * @param {{malformed?:boolean,missingDirectory?:boolean,missingBudgetDirectory?:boolean,jobs?:Record<string,string>,attackerEvidence?:Array<{name:string,sha256:string,document:Record<string,any>}>,budgetEvidence?:Array<{name:string,sha256:string,document:Record<string,any>}>}} [options]
  * @returns {Promise<{status:number|null,stdout:string,stderr:string,decision:any}>}
  */
 async function runCli(documents,options={}){
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-acceptance-'));
   const evidenceDirectory=path.join(directory,'release-evidence');
   const attackerDirectory=path.join(directory,'attacker-evidence');
+  const budgetDirectory=path.join(directory,'budget-evidence');
   const attackerEvidence=options.attackerEvidence??passingAttackerEvidence();
+  const budgetEvidence=options.budgetEvidence??passingBudgetEvidence();
   const decisionPath=path.join(directory,'acceptance-decision.json');
   if(!options.missingDirectory){
     await fs.mkdir(evidenceDirectory);
@@ -137,6 +216,14 @@ async function runCli(documents,options={}){
     await fs.mkdir(path.dirname(file),{recursive:true});
     await fs.writeFile(file,JSON.stringify(record.document));
   }
+  if(!options.missingBudgetDirectory){
+    await fs.mkdir(budgetDirectory,{recursive:true});
+    for(const record of budgetEvidence){
+      const file=path.join(budgetDirectory,...record.name.split('/'));
+      await fs.mkdir(path.dirname(file),{recursive:true});
+      await fs.writeFile(file,JSON.stringify(record.document));
+    }
+  }
   const scriptPath=path.resolve(__dirname,'../sims/acceptance-decision.js');
   const result=spawnSync(process.execPath,[scriptPath],{
     cwd:directory,
@@ -146,6 +233,7 @@ async function runCli(documents,options={}){
       OBFS_ACCEPTANCE_EXPECTED_SHA:candidateSha,
       OBFS_ACCEPTANCE_EVIDENCE_DIR:evidenceDirectory,
       OBFS_ACCEPTANCE_ATTACKER_EVIDENCE_DIR:attackerDirectory,
+      OBFS_ACCEPTANCE_BUDGET_EVIDENCE_DIR:budgetDirectory,
       OBFS_ACCEPTANCE_DECISION_FILE:decisionPath,
       OBFS_ACCEPTANCE_JOB_RESULTS:JSON.stringify(options.jobs||successfulJobs())
     }
@@ -292,6 +380,7 @@ test('the CLI exits successfully only for the all-requirements-passing positive 
   const hashes=result.decision.artifactHashes;
   assert.equal(hashes.length,2);
   assert.ok(hashes.every(item=>/^[0-9a-f]{64}$/u.test(item.sha256)));
+  assert.equal(result.decision.budgetArtifactHashes.length,10);
 });
 
 test('the CLI rejects a failed workflow job even when both receipts say GO',async()=>{
@@ -521,4 +610,67 @@ test('unexpected artifact filenames cannot substitute for platform receipts',()=
     'Unexpected evidence artifact filename')));
   assert.ok(decision.unresolved.some(value=>value.includes(
     'Missing required evidence artifact release-evidence-Linux.json')));
+});
+
+
+test('missing raw SCO/SNO CPU artifacts prevent acceptance',()=>{
+  const decision=decide([
+    passingDocument('linux'),passingDocument('win32')
+  ],successfulJobs(),passingAttackerEvidence(),[]);
+  assert.equal(decision.verdict,'RESEARCH-INCONCLUSIVE');
+  assert.ok(decision.unresolved.some(value=>value.includes(
+    'Missing required raw performance artifact sco-batch-Linux/sco-batch-Linux.json')));
+});
+
+test('a raw SCO CPU pair above 2.5x vetoes acceptance even if the producer count is stale',async()=>{
+  const budgetEvidence=passingBudgetEvidence();
+  const artifact=budgetEvidence.find(item=>
+    item.name==='sco-batch-Linux/sco-batch-Linux.json');
+  assert.ok(artifact);
+  const row=artifact.document.rows[0];
+  row.rawCpuMs.batched[0]=row.rawCpuMs.native[0]*2.6;
+  const result=await runCli([
+    passingDocument('linux'),passingDocument('win32')
+  ],{budgetEvidence});
+  assert.equal(result.status,1);
+  assert.equal(result.decision.verdict,'RELEASE-BLOCKED');
+  assert.ok(result.decision.blockers.some(value=>value.includes(
+    'observed SCO CPU pair(s) above 2.5x')));
+});
+
+test('SNO selected-leaf raw CPU breaches are not hidden by application averages',()=>{
+  const budgetEvidence=passingBudgetEvidence();
+  const artifact=budgetEvidence.find(item=>
+    item.name==='sno-resident-Linux/sno-resident-Linux.json');
+  assert.ok(artifact);
+  const row=artifact.document.leafRows[0];
+  row.snoCpuMs[0]=row.nativeCpuMs[0]*2.6;
+  const decision=decide([
+    passingDocument('linux'),passingDocument('win32')
+  ],successfulJobs(),passingAttackerEvidence(),budgetEvidence);
+  assert.equal(decision.verdict,'RELEASE-BLOCKED');
+  assert.ok(decision.blockers.some(value=>value.includes(
+    'observed SNO CPU pair(s) above 2.5x')));
+});
+
+test('raw performance receipts from a different candidate SHA block acceptance',()=>{
+  const budgetEvidence=passingBudgetEvidence();
+  budgetEvidence[0].document.sourceCommit='b'.repeat(40);
+  const decision=decide([
+    passingDocument('linux'),passingDocument('win32')
+  ],successfulJobs(),passingAttackerEvidence(),budgetEvidence);
+  assert.equal(decision.verdict,'RELEASE-BLOCKED');
+  assert.ok(decision.blockers.some(value=>value.includes(
+    'not pinned to the dispatched candidate SHA')));
+});
+
+test('raw performance receipts from a floating Node version remain inconclusive',()=>{
+  const budgetEvidence=passingBudgetEvidence();
+  budgetEvidence[0].document.node='v22.23.5';
+  const decision=decide([
+    passingDocument('linux'),passingDocument('win32')
+  ],successfulJobs(),passingAttackerEvidence(),budgetEvidence);
+  assert.equal(decision.verdict,'RESEARCH-INCONCLUSIVE');
+  assert.ok(decision.unresolved.some(value=>value.includes(
+    'does not use pinned Node v22.23.4')));
 });

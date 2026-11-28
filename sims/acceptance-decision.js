@@ -3,6 +3,9 @@
 const crypto=require('node:crypto');
 const fs=require('node:fs/promises');
 const path=require('node:path');
+const {
+  EXPECTED_NODE_VERSION,REQUIRED_BUDGET_ARTIFACTS,validateBudgetEvidence
+}=require('./acceptance-budget-evidence');
 
 const REQUIRED_JOBS=Object.freeze([
   'full-validation',
@@ -63,7 +66,8 @@ function isRecord(value){
  *   unresolved:string[],
  *   jobResults:Record<string,string>,
  *   artifactHashes:Array<{name:string,sha256:string,platform:string}>,
- *   attackerArtifactHashes:Array<{name:string,sha256:string}>
+ *   attackerArtifactHashes:Array<{name:string,sha256:string}>,
+ *   budgetArtifactHashes:Array<{name:string,sha256:string,platform:string}>
  * }} AcceptanceDecision
  */
 
@@ -79,7 +83,7 @@ function isRecord(value){
  * @param {unknown} attackerEvidenceValue
  * @returns {AcceptanceDecision}
  */
-function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactHashesValue,attackerEvidenceValue){
+function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactHashesValue,attackerEvidenceValue,budgetEvidenceValue){
   /** @type {string[]} */
   const blockers=[];
   /** @type {string[]} */
@@ -199,6 +203,12 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
       if(evidence.candidateSourceCommit!==expectedSha){
         blockers.push(prefix+' is not pinned to the dispatched candidate SHA');
       }
+      if(evidence.node!==EXPECTED_NODE_VERSION){
+        unresolved.push(prefix+' does not use pinned Node '+EXPECTED_NODE_VERSION);
+      }
+      if(evidence.platform!==required.platform){
+        blockers.push(prefix+' claims the wrong platform');
+      }
       if(!isRecord(evidence.dependencyPreparation)||
          evidence.dependencyPreparation.removedUnusedGeminiJs!==true||
          evidence.dependencyPreparation.sourceImportPatched!==true){
@@ -228,6 +238,12 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
     }else if(required.kind==='four-way'){
       if(evidence.sourceCommit!==expectedSha){
         blockers.push(prefix+' is not pinned to the dispatched candidate SHA');
+      }
+      if(evidence.node!==EXPECTED_NODE_VERSION){
+        unresolved.push(prefix+' does not use pinned Node '+EXPECTED_NODE_VERSION);
+      }
+      if(evidence.platform!==required.platform){
+        blockers.push(prefix+' claims the wrong platform');
       }
       if(evidence.sourceHashesMatch!==true){
         unresolved.push(prefix+' does not bind the same emitted graph across runtimes');
@@ -261,6 +277,9 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
       }
       if(evidence.platform!==required.platform){
         blockers.push(prefix+' claims the wrong platform');
+      }
+      if(evidence.node!==EXPECTED_NODE_VERSION){
+        unresolved.push(prefix+' does not use pinned Node '+EXPECTED_NODE_VERSION);
       }
       if(evidence.heldoutOutputsMatched!==true||
          evidence.oneObservedWireBatchPerVariant!==true||
@@ -311,6 +330,9 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
       platforms.push(platform);
     }
 
+    if(raw.node!==EXPECTED_NODE_VERSION){
+      unresolved.push(prefix+' does not use pinned Node '+EXPECTED_NODE_VERSION);
+    }
     if(typeof platform==='string'&&
        !artifactHashes.some(item=>item.platform===platform)){
       unresolved.push(prefix+' has no matching retained artifact hash');
@@ -551,6 +573,10 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
     }
   }
 
+  const budgetEvaluation=validateBudgetEvidence(budgetEvidenceValue,expectedSha);
+  blockers.push(...budgetEvaluation.blockers);
+  unresolved.push(...budgetEvaluation.unresolved);
+
   for(const required of REQUIRED_PLATFORMS){
     if(!seenPlatforms.has(required)){
       unresolved.push('Missing platform evidence for '+required);
@@ -567,7 +593,8 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
     unresolved,
     jobResults,
     artifactHashes,
-    attackerArtifactHashes
+    attackerArtifactHashes,
+    budgetArtifactHashes:budgetEvaluation.artifactHashes
   };
 }
 
@@ -579,6 +606,7 @@ async function main(){
   const expectedSha=process.env.OBFS_ACCEPTANCE_EXPECTED_SHA||'';
   const directory=process.env.OBFS_ACCEPTANCE_EVIDENCE_DIR||'release-evidence';
   const attackerDirectory=process.env.OBFS_ACCEPTANCE_ATTACKER_EVIDENCE_DIR||'attacker-evidence';
+  const budgetDirectory=process.env.OBFS_ACCEPTANCE_BUDGET_EVIDENCE_DIR||'budget-evidence';
   const outputPath=process.env.OBFS_ACCEPTANCE_DECISION_FILE||
     'acceptance-decision.json';
   const rawJobs=process.env.OBFS_ACCEPTANCE_JOB_RESULTS||'{}';
@@ -644,8 +672,31 @@ async function main(){
       document
     });
   }
+  /** @type {Array<{name:string,sha256:string,document:unknown}>} */
+  const budgetEvidence=[];
+  for(const required of REQUIRED_BUDGET_ARTIFACTS){
+    const file=path.join(budgetDirectory,...required.name.split('/'));
+    let raw;
+    try{
+      raw=await fs.readFile(file);
+    }catch(error){
+      if(isRecord(error)&&error.code==='ENOENT')continue;
+      throw error;
+    }
+    let document=null;
+    try{
+      document=JSON.parse(raw.toString('utf8'));
+    }catch{
+      // Preserve the malformed artifact hash; the evaluator records it as unresolved.
+    }
+    budgetEvidence.push({
+      name:required.name,
+      sha256:crypto.createHash('sha256').update(raw).digest('hex'),
+      document
+    });
+  }
   const decision=evaluateAcceptance(
-    jobResults,documents,expectedSha,artifactHashes,attackerEvidence
+    jobResults,documents,expectedSha,artifactHashes,attackerEvidence,budgetEvidence
   );
   const output=JSON.stringify(decision,null,2)+'\n';
   await fs.writeFile(outputPath,output);
