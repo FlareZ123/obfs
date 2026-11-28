@@ -111,7 +111,7 @@ async function readInChromium(origin,variant,browser){
 test('consumer-side namespace import factory is classified as a native DOMString source sink',()=>{
   const files=graph();
   const detected=hasImportedDomStringSourceSink(files);
-  process.stdout.write('NAMESPACE_FACTORY_CLASSIFIER '+String(detected)+'\\n');
+  process.stdout.write('NAMESPACE_FACTORY_CLASSIFIER '+String(detected)+'\n');
   assert.equal(detected,true,
     'import * as dom; dom.makeTarget().setAttribute(..., function) must reach the native DOMString proof');
 });
@@ -121,7 +121,11 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
   timeout:120000
 },async()=>{
   const chromium=process.env.CHROMIUM_BIN||'/usr/bin/google-chrome';
-  const version=spawnSync(chromium,['--version'],{encoding:'utf8'});
+  const resolved=spawnSync('which',[chromium],{encoding:'utf8'});
+  assert.equal(resolved.status,0,resolved.stderr||resolved.error?.message);
+  const executablePath=resolved.stdout.trim();
+  assert.ok(executablePath.startsWith('/'));
+  const version=spawnSync(executablePath,['--version'],{encoding:'utf8'});
   assert.equal(version.status,0,version.stderr||version.error?.message);
   const original=graph();
   const nativeRoutes=routeTable(original);
@@ -144,11 +148,11 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
   process.stdout.write('NAMESPACE_FACTORY_START '+JSON.stringify({
     baseSourceSha:BASE_SOURCE_SHA,chromiumVersion:report.chromiumVersion,
     classifierDetected
-  })+'\\n');
+  })+'\n');
   /** @type {Map<string,Map<string,{type:string,body:string}>>} */
   const variants=new Map();
   for(const mode of MODES){
-    process.stdout.write('NAMESPACE_FACTORY_COMPILE '+mode+'\\n');
+    process.stdout.write('NAMESPACE_FACTORY_COMPILE '+mode+'\n');
     let transformed;
     try{
       transformed=obfuscateFiles(original,{
@@ -212,12 +216,12 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
   let browser=null;
   try{
     browser=await puppeteer.launch({
-      executablePath:chromium,
+      executablePath,
       headless:true,
       args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']
     });
     for(const mode of MODES){
-      process.stdout.write('NAMESPACE_FACTORY_BROWSER '+mode+'\\n');
+      process.stdout.write('NAMESPACE_FACTORY_BROWSER '+mode+'\n');
       const origin='http://127.0.0.1:'+port+'/'+mode;
       const native=await readInChromium(origin,'native',browser);
       const emitted=await readInChromium(origin,'emitted',browser);
