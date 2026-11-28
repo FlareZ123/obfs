@@ -35,7 +35,7 @@ async function listSourceFiles(root){
         if(entry.name!=='.git'&&entry.name!=='node_modules'){
           await visit(target);
         }
-      }else if(entry.isFile()&&/\\.(?:[cm]?js|tsx?)$/u.test(entry.name)){
+      }else if(entry.isFile()&&/\.(?:[cm]?js|tsx?)$/u.test(entry.name)){
         files.push(target);
       }
     }
@@ -130,7 +130,7 @@ async function prepare(checkout){
   const sourceFiles=await listSourceFiles(root);
   for(const file of sourceFiles){
     const source=await fs.readFile(file,'utf8');
-    assert.ok(!/\\bgemini-js\\b/u.test(source),
+    assert.ok(!/\bgemini-js\b/u.test(source),
       'Cannot remove gemini-js: source references '+path.relative(root,file));
   }
 
@@ -140,8 +140,8 @@ async function prepare(checkout){
   delete lock.packages[''].dependencies['gemini-js'];
   for(const name of GEMINI_PATHS)delete lock.packages[name];
 
-  const preparedPackageText=JSON.stringify(packageJson,null,2)+'\\n';
-  const preparedLockText=(JSON.stringify(lock,null,2)+'\\n')
+  const preparedPackageText=JSON.stringify(packageJson,null,2)+'\n';
+  const preparedLockText=(JSON.stringify(lock,null,2)+'\n')
     .replaceAll(MIRROR_PREFIX,'https://registry.npmjs.org/');
   const preparedPackageJsonSha256=sha256(preparedPackageText);
   const preparedPackageLockSha256=sha256(preparedLockText);
@@ -174,7 +174,7 @@ async function prepare(checkout){
       JSIMPLIFIER_LICENSE_METADATA_MISMATCH:String(report.licenseMetadataMismatch)
     };
     const lines=Object.entries(environment).map(([key,value])=>key+'='+value);
-    await fs.appendFile(process.env.GITHUB_ENV,lines.join('\\n')+'\\n','utf8');
+    await fs.appendFile(process.env.GITHUB_ENV,lines.join('\n')+'\n','utf8');
   }
   return report;
 }
@@ -183,9 +183,9 @@ if(require.main===module){
   const checkout=process.argv[2];
   if(!checkout)throw new Error('Usage: node sims/prepare-jsimplifier-dependencies.js <checkout>');
   prepare(checkout).then(report=>{
-    process.stdout.write('JSIMPLIFIER_INSTALL_PREPARATION '+JSON.stringify(report)+'\\n');
+    process.stdout.write('JSIMPLIFIER_INSTALL_PREPARATION '+JSON.stringify(report)+'\n');
   }).catch(error=>{
-    process.stderr.write(String(error.stack||error)+'\\n');
+    process.stderr.write(String(error.stack||error)+'\n');
     process.exitCode=1;
   });
 }
