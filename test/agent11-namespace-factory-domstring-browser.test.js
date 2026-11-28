@@ -118,7 +118,9 @@ async function readInChromium(origin,variant,browser){
 
 test('consumer-side namespace import factory is classified as a native DOMString source sink',()=>{
   const files=graph();
-  assert.equal(hasImportedDomStringSourceSink(files),true,
+  const detected=hasImportedDomStringSourceSink(files);
+  process.stdout.write('NAMESPACE_FACTORY_CLASSIFIER '+String(detected)+'\\n');
+  assert.equal(detected,true,
     'import * as dom; dom.makeTarget().setAttribute(..., function) must reach the native DOMString proof');
 });
 
@@ -131,11 +133,30 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
   assert.equal(version.status,0,version.stderr||version.error?.message);
   const original=graph();
   const nativeRoutes=routeTable(original);
+  const classifierDetected=hasImportedDomStringSourceSink(original);
   /** @type {Record<string,unknown>[]} */
   const receipts=[];
+  const artifactDir=path.join(process.cwd(),'artifacts');
+  const artifactPath=path.join(artifactDir,'agent11-namespace-factory-domstring-browser.json');
+  await fs.mkdir(artifactDir,{recursive:true});
+  const report={
+    baseSourceSha:BASE_SOURCE_SHA,
+    testCommit:process.env.GITHUB_SHA||null,
+    nodeVersion:process.version,
+    chromiumVersion:version.stdout.trim(),
+    classifierDetected,
+    cases:receipts
+  };
+  const writeReport=async()=>fs.writeFile(artifactPath,JSON.stringify(report,null,2));
+  await writeReport();
+  process.stdout.write('NAMESPACE_FACTORY_START '+JSON.stringify({
+    baseSourceSha:BASE_SOURCE_SHA,chromiumVersion:report.chromiumVersion,
+    classifierDetected
+  })+'\\n');
   /** @type {Map<string,Map<string,{type:string,body:string}>>} */
   const variants=new Map();
   for(const mode of MODES){
+    process.stdout.write('NAMESPACE_FACTORY_COMPILE '+mode+'\\n');
     const transformed=obfuscateFiles(original,{
       mode,closedWorld:true,seed:'agent11-namespace-factory-'+mode,
       properties:true,identifiers:true,strings:false,
@@ -164,6 +185,7 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
       emittedEntrySha256:require('node:crypto').createHash('sha256').
         update(String(entry.code)).digest('hex')
     });
+    await writeReport();
   }
 
   /** @type {Map<string,{type:string,body:string}>} */
@@ -193,6 +215,7 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
       args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']
     });
     for(const mode of MODES){
+      process.stdout.write('NAMESPACE_FACTORY_BROWSER '+mode+'\\n');
       const origin='http://127.0.0.1:'+port+'/'+mode;
       const native=await readInChromium(origin,'native',browser);
       const emitted=await readInChromium(origin,'emitted',browser);
@@ -213,19 +236,9 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
         nativeValue:native.value,emittedValue:emitted.value,
         nativeSafe:native.safe,emittedSafe:emitted.safe
       };
+      await writeReport();
     }
-    const report={
-      baseSourceSha:BASE_SOURCE_SHA,
-      testCommit:process.env.GITHUB_SHA||null,
-      nodeVersion:process.version,
-      chromiumVersion:version.stdout.trim(),
-      classifierDetected:hasImportedDomStringSourceSink(original),
-      cases:receipts
-    };
-    const artifactDir=path.join(process.cwd(),'artifacts');
-    await fs.mkdir(artifactDir,{recursive:true});
-    await fs.writeFile(path.join(artifactDir,
-      'agent11-namespace-factory-domstring-browser.json'),JSON.stringify(report,null,2));
+    await writeReport();
     process.stdout.write('NAMESPACE_FACTORY_DOMSTRING_CHROMIUM '+JSON.stringify({
       baseSourceSha:BASE_SOURCE_SHA,chromiumVersion:report.chromiumVersion,
       cases:receipts.map(item=>({
