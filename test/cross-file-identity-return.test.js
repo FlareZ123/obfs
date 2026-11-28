@@ -635,6 +635,16 @@ test('factory proof refuses browser script-element consumers outside the supplie
       'console.log(value.secretField);',
     'import {makeState} from "./state.mjs";const value=makeState();'+
       'if(typeof document!=="undefined"){const {createElement}=document;void createElement;}'+
+      'console.log(value.secretField);',
+    'import {makeState} from "./state.mjs";const value=makeState();'+
+      'if(typeof document!=="undefined"){const frame=document.createElement("iframe");'+
+      'frame.src="./outside.html";document.body.appendChild(frame);}console.log(value.secretField);',
+    'import {makeState} from "./state.mjs";const value=makeState();'+
+      'if(typeof window!=="undefined")window.open("./outside.html");console.log(value.secretField);',
+    'import {makeState} from "./state.mjs";const value=makeState();'+
+      'if(typeof window!=="undefined")window.location.assign("./outside.html");console.log(value.secretField);',
+    'import {makeState} from "./state.mjs";const value=makeState();'+
+      'if(typeof window!=="undefined"){const loc=window.location;loc.replace("./outside.html");}'+
       'console.log(value.secretField);'
   ];
   for(const main of mains)await checkFactory(factory,main,0,'coo');

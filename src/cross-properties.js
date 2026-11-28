@@ -41,7 +41,7 @@ function resolveImport(from,specifier) {
 }
 
 /**
- * Detect DOM APIs that can add module-script consumers outside the static ESM
+ * Detect DOM/navigation APIs that can add consumers outside the static ESM
  * importer graph. The scan is deliberately limited to script-capable APIs;
  * ordinary element creation with a literal non-script tag remains eligible.
  * @param {AstNode} ast
@@ -50,6 +50,7 @@ function resolveImport(from,specifier) {
 function hasUntrackedDocumentModuleLoader(ast) {
   const globalAliases=new Set(['globalThis','window','self','global']);
   const documentAliases=new Set(['document']);
+  const locationAliases=new Set(['location']);
   /** @type {[string,string][]} */
   const aliasEdges=[];
   const loaderMembers=new Set([
@@ -86,6 +87,9 @@ function hasUntrackedDocumentModuleLoader(ast) {
         if(documentAliases.has(source)&&!documentAliases.has(target)) {
           documentAliases.add(target);changed=true;
         }
+        if(locationAliases.has(source)&&!locationAliases.has(target)) {
+          locationAliases.add(target);changed=true;
+        }
       }
     } while(changed);
   };
@@ -96,6 +100,14 @@ function hasUntrackedDocumentModuleLoader(ast) {
     if(node.type==='AssignmentExpression'&&node.operator==='='&&
        node.left.type==='Identifier'&&isDocumentObject(node.right))
       documentAliases.add(node.left.name);
+    if(node.type==='VariableDeclarator'&&node.id.type==='Identifier'&&
+       node.init?.type==='MemberExpression'&&
+       (isGlobalObject(node.init.object)||isDocumentObject(node.init.object))&&
+       propertyName(node.init)==='location')locationAliases.add(node.id.name);
+    if(node.type==='AssignmentExpression'&&node.operator==='='&&
+       node.left.type==='Identifier'&&node.right.type==='MemberExpression'&&
+       (isGlobalObject(node.right.object)||isDocumentObject(node.right.object))&&
+       propertyName(node.right)==='location')locationAliases.add(node.left.name);
     const pattern=node.type==='VariableDeclarator'?node.id:
       node.type==='AssignmentExpression'&&node.operator==='='?node.left:null;
     const initial=node.type==='VariableDeclarator'?node.init:
@@ -113,6 +125,18 @@ function hasUntrackedDocumentModuleLoader(ast) {
 
   let found=false;
   walk(ast,(node,parent)=>{
+    if(node.type==='MemberExpression'&&isGlobalObject(node.object)&&propertyName(node)==='open')
+      found=true;
+    if(node.type==='MemberExpression'&&
+       (isGlobalObject(node.object)||isDocumentObject(node.object))&&
+       propertyName(node)==='location'&&
+       (parent?.type==='AssignmentExpression'&&parent.left===node ||
+        parent?.type==='MemberExpression'&&['href','assign','replace','reload'].includes(propertyName(parent)??'')))
+      found=true;
+    if(node.type==='MemberExpression'&&node.object.type==='Identifier'&&
+       locationAliases.has(node.object.name)&&
+       ['href','assign','replace','reload'].includes(propertyName(node)??''))
+      found=true;
     if(node.type==='MemberExpression'&&isDocumentObject(node.object)) {
       const method=propertyName(node);
       if(!loaderMembers.has(method??''))return;
@@ -124,10 +148,10 @@ function hasUntrackedDocumentModuleLoader(ast) {
       }
       if(method==='createElement') {
         const tag=staticString(parent.arguments[0]);
-        if(tag===null||tag.toLowerCase()==='script')found=true;
+        if(tag===null||['script','iframe','object','embed'].includes(tag.toLowerCase()))found=true;
       } else if(method==='createElementNS') {
         const tag=staticString(parent.arguments[1]);
-        if(tag===null||tag.toLowerCase()==='script')found=true;
+        if(tag===null||['script','iframe','object','embed'].includes(tag.toLowerCase()))found=true;
       } else {
         const selector=staticString(parent.arguments[
           method==='getElementsByTagNameNS'?1:0]);
