@@ -201,10 +201,10 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
       }
       if(!isRecord(evidence.dependencyPreparation)||
          evidence.dependencyPreparation.removedUnusedGeminiJs!==true||
-         evidence.dependencyPreparation.sourceAliasAdded!==true){
-        unresolved.push(prefix+' does not contain the verified dependency and source-alias preparation receipt');
+         evidence.dependencyPreparation.sourceImportPatched!==true){
+        unresolved.push(prefix+' does not contain the verified dependency and relative-import preparation receipt');
       }
-      for(const field of ['tsconfigSha256','preparedTsconfigSha256']){
+      for(const field of ['sourceImportOriginalSha256','sourceImportPatchedSha256']){
         if(typeof evidence[field]!=='string'||!/^[0-9a-f]{64}$/u.test(evidence[field])){
           unresolved.push(prefix+' is missing the '+field+' provenance hash');
         }
