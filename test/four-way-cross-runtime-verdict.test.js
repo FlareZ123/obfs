@@ -15,7 +15,10 @@ function example(){
     minifiedStaticRecovery:{recovered:3},
     publishedStaticRecovery:{recovered:3,comparisons:12288},
     matchedStaticDecision:{attackAdvantage:/** @type {const} */('contradicted'),measurementReady:true},
-    candidateDecision:{attackAdvantage:/** @type {const} */('contradicted')},
+    candidateDecision:{
+      attackAdvantage:/** @type {const} */('contradicted'),
+      auditStatus:/** @type {const} */('not-integrated')
+    },
     rows:[1,50,1000,10000].map(events=>({
       events,timingMs:{
         native:Array(13).fill(1),minified:Array(13).fill(1.1),
