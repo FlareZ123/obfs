@@ -123,10 +123,10 @@ function hasUntrackedDocumentModuleLoader(ast) {
         found=true;return;
       }
       if(method==='createElement') {
-        const tag=staticString(node.arguments[0]);
+        const tag=staticString(parent.arguments[0]);
         if(tag===null||tag.toLowerCase()==='script')found=true;
       } else if(method==='createElementNS') {
-        const tag=staticString(node.arguments[1]);
+        const tag=staticString(parent.arguments[1]);
         if(tag===null||tag.toLowerCase()==='script')found=true;
       } else {
         const selector=staticString(node.arguments[
