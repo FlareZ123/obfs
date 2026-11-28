@@ -364,6 +364,15 @@ test('missing per-mode security-axis evidence cannot pass',()=>{
     'security axis staticReconstruction is missing coo')));
 });
 
+test('nested objects cannot substitute for scalar security-axis statuses',()=>{
+  const linux=passingDocument('linux');
+  linux.summary.securityAxes.staticReconstruction.coo={status:'resisted'};
+  const decision=decide([linux,passingDocument('win32')]);
+  assert.equal(decision.verdict,'RESEARCH-INCONCLUSIVE');
+  assert.ok(decision.unresolved.some(value=>value.includes(
+    'staticReconstruction.coo must be a string status')));
+});
+
 test('not-applicable cannot replace a required resistance measurement',()=>{
   const linux=passingDocument('linux');
   linux.summary.securityAxes.staticReconstruction.coo='not-applicable';
