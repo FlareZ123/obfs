@@ -279,8 +279,9 @@ async function run(rounds=13,stability=false,clientInitializationIncluded=false)
       });
     }
     return {
-      source:'sims/sco-batch-resident-cpu.js',platform:process.platform,
-      node:process.version,batchSize,perObservationCalls:totalCalls,
+      source:'sims/sco-batch-resident-cpu.js',sourceCommit:process.env.GITHUB_SHA??null,
+      platform:process.platform,node:process.version,batchSize,
+      perObservationCalls:totalCalls,
       initializationExcluded:!clientInitializationIncluded,
       serverInitializationExcluded:true,clientInitializationIncluded,stability,
       cpuScope:clientInitializationIncluded?

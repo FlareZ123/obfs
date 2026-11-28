@@ -10,6 +10,7 @@ const {spawn}=require('node:child_process');
 const {createSnoLauncher}=require('../src');
 const {atomicWrite}=require('../src/atomic');
 const {pairedBudgetBound}=require('./paired-budget-bound');
+const {atomicWrite}=require('../src/atomic');
 const {emitSno}=require('./polyvariant-app-sno');
 
 /** @typedef {{kind:string,payload:string}[]} Records */
@@ -251,7 +252,8 @@ async function run(rounds=13,compact=false){
       (count,row)=>count+row.strictOverBudgetPairs,0);
     const medianCpuPopulationsSupported=populations.every(
       row=>row.cpuBudget.decision==='supported');
-    return {source:'sims/sno-resident-budget.js',node:process.version,
+    return {source:'sims/sno-resident-budget.js',
+      sourceCommit:process.env.GITHUB_SHA??null,node:process.version,
       platform:process.platform,compact,initializationExcluded:true,rows,leafRows,
       strictCpuBreaches,strictWallBreaches,
       cpuSampleVerdict:strictCpuBreaches?'sample-breached':'sample-unbreached',
@@ -265,9 +267,14 @@ async function run(rounds=13,compact=false){
 if(require.main===module){
   const rounds=process.argv[2]===undefined?13:Number(process.argv[2]);
   const compact=process.argv.includes('--compact');
-  run(rounds,compact).then(result=>{
+  run(rounds,compact).then(async result=>{
+    const serialized=JSON.stringify(result);
+    const destination=compact?
+      process.env.OBFS_SNO_COMPACT_RESIDENT_AUDIT_FILE:
+      process.env.OBFS_SNO_RESIDENT_AUDIT_FILE;
+    if(destination)await atomicWrite(destination,JSON.stringify(result,null,2)+'\n');
     process.stdout.write((compact?'SNO_COMPACT_RESIDENT_BUDGET ':'SNO_RESIDENT_BUDGET ')+
-      JSON.stringify(result)+'\n');
+      serialized+'\n');
   }).catch(error=>{console.error(error);process.exitCode=1;});
 }
 

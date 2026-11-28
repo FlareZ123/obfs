@@ -116,6 +116,7 @@ function evaluateFourWayCrossRuntime(node,browser){
     candidateChoice==='reject'?'RELEASE-BLOCKED':'RESEARCH-INCONCLUSIVE';
   return {
     sourceCommit:process.env.GITHUB_SHA??null,
+    node:process.version,platform:process.platform,
     sourceHashesMatch:true,
     matchedSampleBoundaries:named.map(row=>row.name),familywise,
     strictComputeBudget,staticAttackerVerdict,

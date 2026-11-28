@@ -192,6 +192,7 @@ async function runEvidence(root){
     return {
       tool:'XingTuLab/JSIMPLIFIER',toolCommit:TOOL_COMMIT,
       candidateSourceCommit:process.env.GITHUB_SHA??null,
+      node:process.version,platform:process.platform,
       packageLicense:packageJson.license,
       licenseHeader:licenseText.split(/\r?\n/u).slice(0,2).join(' '),
       licenseMetadataMismatch:packageJson.license==='MIT'&&
