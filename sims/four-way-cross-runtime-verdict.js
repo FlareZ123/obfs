@@ -48,6 +48,8 @@ const {familywiseBudgetBounds}=require('./familywise-budget-bound');
  *   familywise:ReturnType<typeof familywiseBudgetBounds>,
  *   strictComputeBudget:'sample-breached'|'sample-supported'|'inconclusive',
  *   staticAttackerVerdict:'reconstructed'|'inconclusive',
+ *   candidateAttackAdvantage:'supported'|'contradicted'|'inconclusive',
+ *   candidateAuditStatus:'not-integrated',
  *   candidateChoice:'reject'|'inconclusive',
  *   releaseVerdict:'RELEASE-BLOCKED'|'RESEARCH-INCONCLUSIVE',
  *   caveat:string
@@ -116,7 +118,10 @@ function evaluateFourWayCrossRuntime(node,browser){
     sourceCommit:process.env.GITHUB_SHA??null,
     sourceHashesMatch:true,
     matchedSampleBoundaries:named.map(row=>row.name),familywise,
-    strictComputeBudget,staticAttackerVerdict,candidateChoice,releaseVerdict,
+    strictComputeBudget,staticAttackerVerdict,
+    candidateAttackAdvantage:node.candidateDecision.attackAdvantage,
+    candidateAuditStatus:node.candidateDecision.auditStatus,
+    candidateChoice,releaseVerdict,
     caveat:'This matched Node/Chromium evidence includes both zero-oracle source-only recovery and three-query functional cloning of the exact delivered graph. It is limited to the fixed ESM graph, selected attacker, observed trials and local Chrome runner. The full browser CPU-only cold work excludes HTTP/import latency, while Node fresh-session cost includes Node import. A median estimate never proves an all-input 2.5x ceiling; a complete runtime adversary can still inspect public JS.'
   };
 }
