@@ -1136,15 +1136,7 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
   if(bodyHasDynamicScope){
     for(const name of primitiveFunctions.keys())ambiguousPrimitiveFunctions.add(name);
   }
-  /** @type {Set<string>} */
-  const observedFormalNames=new Set(parameterNames);
-  walk(body,node=>{
-    if(['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(node.type)){
-      for(const parameter of node.params??[]){
-        if(parameter.type==='Identifier')observedFormalNames.add(parameter.name);
-      }
-    }
-  });
+
   // A function binding used as a value can escape to a caller that mutates
   // its own realm-specific properties. Only direct calls retain this narrow
   // return-provenance proof.
@@ -1251,6 +1243,20 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
     }else{
       returns.push(fn.body);
     }
+    // The call-site argument kinds also constrain member reads performed
+    // inside the helper. A primitive parameter cannot safely inherit methods
+    // from whichever realm happens to execute the helper.
+    walk(fn.body,node=>{
+      if(node.type!=='MemberExpression'||node.object.type!=='Identifier'||
+         !parameterNames.has(node.object.name))return;
+      const receiverKind=parameterKinds.get(node.object.name);
+      const property=primitivePropertyKey(node);
+      const ownStringLength=receiverKind==='string'&&property==='length';
+      const ownStringIndex=receiverKind==='string'&&isOwnStringIndex(node.object,property);
+      if(receiverKind!==null&&receiverKind!==undefined&&!ownStringLength&&!ownStringIndex){
+        prototypeTouched=true;
+      }
+    });
     if(unsafe)return null;
     if(!returns.length)return 'nullish';
     const nestedResolving=new Set(resolving);
@@ -1406,6 +1412,16 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
       }
     });
   }
+  // Analyze every direct helper call, not only calls whose result is itself
+  // consumed as a member receiver. This catches primitive-prototype reads
+  // hidden inside otherwise value-preserving helpers.
+  walk(body,node=>{
+    if(node.type==='CallExpression'&&node.callee.type==='Identifier'&&
+       primitiveFunctions.has(node.callee.name)&&!ambiguousPrimitiveFunctions.has(node.callee.name)){
+      primitiveFunctionReturnKind(node.callee.name,node,
+        primitiveFunctions.get(node.callee.name),0,null,new Set());
+    }
+  });
   /** @param {import('./ast').AstNode} node @returns {boolean} */
   function rootedInIntrinsic(node){
     return isIntrinsic(node)||node.type==='MemberExpression'&&
@@ -1663,10 +1679,6 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
       // members, while host-specific object APIs retain their own classifiers.
       if((node.object.type==='CallExpression'||node.object.type==='NewExpression')&&
          primitiveReceiver===null&&realmPrototypeMethods.has(key??'')){
-        prototypeTouched=true;
-      }
-      if(node.object.type==='Identifier'&&observedFormalNames.has(node.object.name)&&
-         realmPrototypeMethods.has(key??'')){
         prototypeTouched=true;
       }
       const dateReceiver=(node.object.type==='NewExpression'&&isDateConstructor(node.object.callee)||
