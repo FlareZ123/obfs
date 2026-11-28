@@ -83,12 +83,12 @@ async function prepare(checkout,expectedCommit=TOOL_COMMIT){
 
   const packagePath=path.join(root,'package.json');
   const lockPath=path.join(root,'package-lock.json');
-  const tsconfigPath=path.join(root,'tsconfig.json');
-  const [packageText,lockText,licenseText,tsconfigText]=await Promise.all([
+  const unminifyPath=path.join(root,'src','unminify.ts');
+  const [packageText,lockText,licenseText,unminifyText]=await Promise.all([
     fs.readFile(packagePath,'utf8'),
     fs.readFile(lockPath,'utf8'),
     fs.readFile(path.join(root,'LICENSE'),'utf8'),
-    fs.readFile(tsconfigPath,'utf8')
+    fs.readFile(unminifyPath,'utf8')
   ]);
   const packageJson=JSON.parse(packageText);
   const lock=JSON.parse(lockText);
@@ -141,16 +141,13 @@ async function prepare(checkout,expectedCommit=TOOL_COMMIT){
 
   const packageJsonSha256=sha256(packageText);
   const packageLockSha256=sha256(lockText);
-  const tsconfigSha256=sha256(tsconfigText);
-  assert.ok(/"baseUrl"\s*:\s*"\."/u.test(tsconfigText),
-    'JSIMPLIFIER baseUrl configuration changed');
-  assert.ok(!/"src\/\*"/u.test(tsconfigText),
-    'JSIMPLIFIER already has a src path alias; review before patching');
-  const pathMapPattern=/"paths"\s*:\s*\{\s*"babel-plugin-transform-beautifier"\s*:\s*\["\/src\/plugins\/babel\/beautifier\.d\.ts"\]\s*\}/u;
-  assert.match(tsconfigText,pathMapPattern,
-    'JSIMPLIFIER tsconfig path map changed');
-  const preparedTsconfigText=tsconfigText.replace(pathMapPattern,
-    '"paths": {\n      "babel-plugin-transform-beautifier": ["/src/plugins/babel/beautifier.d.ts"],\n      "src/*": ["./src/*"]\n    }');
+  const unminifySha256=sha256(unminifyText);
+  const sourceImportPattern=/from\s+["']src\/plugins\/standardrize\.js["']/gu;
+  assert.equal([...unminifyText.matchAll(sourceImportPattern)].length,1,
+    'JSIMPLIFIER unminify source import changed');
+  const preparedUnminifyText=unminifyText.replace(
+    sourceImportPattern,'from "./plugins/standardrize.js"'
+  );
   delete packageJson.dependencies['gemini-js'];
   delete lock.packages[''].dependencies['gemini-js'];
   for(const name of GEMINI_PATHS)delete lock.packages[name];
@@ -160,12 +157,12 @@ async function prepare(checkout,expectedCommit=TOOL_COMMIT){
     .replaceAll(MIRROR_PREFIX,'https://registry.npmjs.org/');
   const preparedPackageJsonSha256=sha256(preparedPackageText);
   const preparedPackageLockSha256=sha256(preparedLockText);
-  const preparedTsconfigSha256=sha256(preparedTsconfigText);
+  const preparedUnminifySha256=sha256(preparedUnminifyText);
 
   await Promise.all([
     fs.writeFile(packagePath,preparedPackageText,'utf8'),
     fs.writeFile(lockPath,preparedLockText,'utf8'),
-    fs.writeFile(tsconfigPath,preparedTsconfigText,'utf8')
+    fs.writeFile(unminifyPath,preparedUnminifyText,'utf8')
   ]);
 
   const report={
@@ -176,8 +173,8 @@ async function prepare(checkout,expectedCommit=TOOL_COMMIT){
     packageLockSha256,
     preparedPackageJsonSha256,
     preparedPackageLockSha256,
-    tsconfigSha256,
-    preparedTsconfigSha256,
+    sourceImportOriginalSha256:unminifySha256,
+    sourceImportPatchedSha256:preparedUnminifySha256,
     licenseMetadataMismatch:packageJson.license==='MIT'&&
       licenseText.includes('GNU GENERAL PUBLIC LICENSE')
   };
@@ -189,9 +186,9 @@ async function prepare(checkout,expectedCommit=TOOL_COMMIT){
       JSIMPLIFIER_LOCK_SHA256:report.packageLockSha256,
       JSIMPLIFIER_PATCHED_PACKAGE_SHA256:report.preparedPackageJsonSha256,
       JSIMPLIFIER_PATCHED_LOCK_SHA256:report.preparedPackageLockSha256,
-      JSIMPLIFIER_TSCONFIG_SHA256:report.tsconfigSha256,
-      JSIMPLIFIER_PATCHED_TSCONFIG_SHA256:report.preparedTsconfigSha256,
-      JSIMPLIFIER_TSCONFIG_ALIAS_ADDED:'true',
+      JSIMPLIFIER_SOURCE_IMPORT_ORIGINAL_SHA256:report.sourceImportOriginalSha256,
+      JSIMPLIFIER_SOURCE_IMPORT_PATCHED_SHA256:report.sourceImportPatchedSha256,
+      JSIMPLIFIER_SOURCE_IMPORT_PATCHED:'true',
       JSIMPLIFIER_GEMINI_DEP_REMOVED:'true',
       JSIMPLIFIER_LICENSE_METADATA_MISMATCH:String(report.licenseMetadataMismatch)
     };
