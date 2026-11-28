@@ -602,3 +602,12 @@ test('factory proof refuses result roots from different scopes and mutable bindi
   for(const main of cases)
     await checkFactory(factory,main,0,'coo');
 });
+
+test('factory proof refuses browser script-element consumers outside the supplied ESM graph',async()=>{
+  const factory='export function makeState(){return {secretField:17};}';
+  const main='import {makeState} from "./state.mjs";const value=makeState();'+
+    'if(typeof document!=="undefined"){const script=document.createElement("script");'+
+    'script.type="module";script.src="./outside-consumer.mjs";document.head.appendChild(script);}'+
+    'console.log(value.secretField);';
+  await checkFactory(factory,main,0,'coo');
+});
