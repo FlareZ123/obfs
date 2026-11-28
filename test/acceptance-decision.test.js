@@ -47,7 +47,7 @@ function passingAttackerEvidence(){
   const record=(name,document,index)=>({
     name,sha256:String(index+3).repeat(64),document
   });
-  const jsimplifier=platform=>({
+  const jsimplifier=()=>({
     toolCommit:'eaa72ae63758957ac95b2f5e3391fefb96827987',
     candidateSourceCommit:candidateSha,
     dependencyPreparation:{removedUnusedGeminiJs:true},
@@ -65,8 +65,8 @@ function passingAttackerEvidence(){
     chromium:null
   });
   return [
-    record('jsimplifier-Linux/jsimplifier-Linux.json',jsimplifier('linux'),0),
-    record('jsimplifier-Windows/jsimplifier-Windows.json',jsimplifier('win32'),1),
+    record('jsimplifier-Linux/jsimplifier-Linux.json',jsimplifier(),0),
+    record('jsimplifier-Windows/jsimplifier-Windows.json',jsimplifier(),1),
     record('four-way-cross-runtime-Linux/four-way-cross-runtime-Linux.json',{
       sourceCommit:candidateSha,
       sourceHashesMatch:true,
@@ -88,7 +88,7 @@ function passingAttackerEvidence(){
 /**
  * @param {Array<Record<string,any>>} documents
  * @param {Record<string,string>} [jobs]
- * @param {Array<{name:string,sha256:string,document:unknown}>} [attackerEvidence]
+ * @param {Array<{name:string,sha256:string,document:Record<string,any>}>} [attackerEvidence]
  */
 function decide(documents,jobs=successfulJobs(),attackerEvidence=passingAttackerEvidence()){
   return evaluateAcceptance(
@@ -99,7 +99,7 @@ function decide(documents,jobs=successfulJobs(),attackerEvidence=passingAttacker
 /**
  * Execute the actual CLI in an isolated working directory.
  * @param {Array<Record<string,any>>} documents
- * @param {{malformed?:boolean,missingDirectory?:boolean,jobs?:Record<string,string>,attackerEvidence?:Array<{name:string,sha256:string,document:unknown}>}} [options]
+ * @param {{malformed?:boolean,missingDirectory?:boolean,jobs?:Record<string,string>,attackerEvidence?:Array<{name:string,sha256:string,document:Record<string,any>}>}} [options]
  * @returns {Promise<{status:number|null,stdout:string,stderr:string,decision:any}>}
  */
 async function runCli(documents,options={}){
