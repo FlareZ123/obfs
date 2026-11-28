@@ -100,11 +100,33 @@ jobs:
           pattern: release-evidence-*
           path: release-evidence
           merge-multiple: true
+      - name: Download pinned JSIMPLIFIER attacker reports
+        if: always()
+        uses: actions/download-artifact@v4
+        with:
+          pattern: jsimplifier-*
+          path: attacker-evidence
+          merge-multiple: false
+      - name: Download matched four-way attacker verdict
+        if: always()
+        uses: actions/download-artifact@v4
+        with:
+          pattern: four-way-cross-runtime-*
+          path: attacker-evidence
+          merge-multiple: false
+      - name: Download SCO equal-trust attacker receipts
+        if: always()
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sco-equal-trust-*
+          path: attacker-evidence
+          merge-multiple: false
       - name: Evaluate machine-readable evidence and fail closed
         if: always()
         env:
           OBFS_ACCEPTANCE_EXPECTED_SHA: ${{ github.sha }}
           OBFS_ACCEPTANCE_EVIDENCE_DIR: release-evidence
+          OBFS_ACCEPTANCE_ATTACKER_EVIDENCE_DIR: attacker-evidence
           OBFS_ACCEPTANCE_DECISION_FILE: acceptance-decision.json
           OBFS_ACCEPTANCE_JOB_RESULTS: >-
             {"full-validation":"${{ needs.full-validation.result }}","matched-minifier":"${{ needs.matched-minifier.result }}","sco-equal-trust":"${{ needs.sco-equal-trust.result }}","sco-cpu":"${{ needs.sco-cpu.result }}","sno-cpu":"${{ needs.sno-cpu.result }}","application-challenge":"${{ needs.application-challenge.result }}","application-sco":"${{ needs.application-sco.result }}","adversarial-applications":"${{ needs.adversarial-applications.result }}"}
