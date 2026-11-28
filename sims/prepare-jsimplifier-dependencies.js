@@ -140,15 +140,15 @@ async function prepare(checkout,expectedCommit=TOOL_COMMIT){
   const packageJsonSha256=sha256(packageText);
   const packageLockSha256=sha256(lockText);
   const tsconfigSha256=sha256(tsconfigText);
-  assert.ok(/"baseUrl"\\s*:\\s*"\\."/u.test(tsconfigText),
+  assert.ok(/"baseUrl"\s*:\s*"\."/u.test(tsconfigText),
     'JSIMPLIFIER baseUrl configuration changed');
-  assert.ok(!/"src\\/\\*"/u.test(tsconfigText),
+  assert.ok(!/"src\/\*"/u.test(tsconfigText),
     'JSIMPLIFIER already has a src path alias; review before patching');
-  const pathMapPattern=/"paths"\\s*:\\s*\\{\\s*"babel-plugin-transform-beautifier"\\s*:\\s*\\["\\/src\\/plugins\\/babel\\/beautifier\\.d\\.ts"\\]\\s*\\}/u;
+  const pathMapPattern=/"paths"\s*:\s*\{\s*"babel-plugin-transform-beautifier"\s*:\s*\["\/src\/plugins\/babel\/beautifier\.d\.ts"\]\s*\}/u;
   assert.match(tsconfigText,pathMapPattern,
     'JSIMPLIFIER tsconfig path map changed');
   const preparedTsconfigText=tsconfigText.replace(pathMapPattern,
-    '"paths": {\\n      "babel-plugin-transform-beautifier": ["/src/plugins/babel/beautifier.d.ts"],\\n      "src/*": ["./src/*"]\\n    }');
+    '"paths": {\n      "babel-plugin-transform-beautifier": ["/src/plugins/babel/beautifier.d.ts"],\n      "src/*": ["./src/*"]\n    }');
   delete packageJson.dependencies['gemini-js'];
   delete lock.packages[''].dependencies['gemini-js'];
   for(const name of GEMINI_PATHS)delete lock.packages[name];
