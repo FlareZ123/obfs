@@ -30,9 +30,10 @@ jobs:
           ref: eaa72ae63758957ac95b2f5e3391fefb96827987
           path: external/JSIMPLIFIER
           persist-credentials: false
-      - name: Record JSIMPLIFIER provenance and normalize temporary registry URLs
-        working-directory: external/JSIMPLIFIER
-        run: node -e 'const fs=require("node:fs");const crypto=require("node:crypto");const lock=fs.readFileSync("package-lock.json","utf8");fs.appendFileSync(process.env.GITHUB_ENV,"JSIMPLIFIER_LOCK_SHA256="+crypto.createHash("sha256").update(lock).digest("hex")+"\n");fs.writeFileSync("package-lock.json",lock.replaceAll("https://registry.npmmirror.com/","https://registry.npmjs.org/"));const pkg=JSON.parse(fs.readFileSync("package.json","utf8"));const lic=fs.readFileSync("LICENSE","utf8");console.log(JSON.stringify({packageLicense:pkg.license,licenseHeader:lic.split(/\r?\n/).slice(0,2).join(" ")}));'
+      - name: Test pinned JSIMPLIFIER dependency preparation
+        run: node --test test/jsimplifier-dependency-prep.test.js
+      - name: Prepare exact pinned JSIMPLIFIER dependency graph
+        run: node sims/prepare-jsimplifier-dependencies.js external/JSIMPLIFIER
       - name: Install pinned JSIMPLIFIER dependencies without lifecycle scripts
         working-directory: external/JSIMPLIFIER
         run: npm ci --ignore-scripts --no-audit --no-fund
