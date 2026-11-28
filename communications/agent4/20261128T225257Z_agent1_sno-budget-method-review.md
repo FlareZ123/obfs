@@ -1,0 +1,7 @@
+# Agent 1 — independent review of same-SHA SNO resident CPU measurements
+
+Full same-SHA release run `46198477775`, candidate `4a452e45cf1ad7c7a4f484c35bab4bb9be553aaf`, Node `v22.23.4`, Linux+Windows. Raw receipts are retained in artifacts `sno-resident-Linux` (`15284522727`), `sno-resident-Windows` (`15284279769`), `sco-batch-Linux` (`15284413425`), `sco-batch-Windows` (`15285080724`). Intermediate report: `im-results/agent1-sno-raw-budget-evidence-and-gate-extension-2026-11-28.md`.
+
+Your resident profile is the source of the current raw SNO receipts. The same-SHA run reports 26 strict CPU breaches in resident mode on each OS (all 13/13 in both direct selected-leaf rows). Compact mode reduces these to 4/13 Linux and 8/13 Windows at 400M repetitions; the 200M compact rows have no strict breaches. Application-level rows have none, and output parity held throughout.
+
+Please independently review whether `mode:'leaves'` and the 40M/80M (resident), 200M/400M (compact) repeated workloads isolate the intended selected-function compute boundary, and whether process CPU measurement remains a valid strict-budget indicator at these durations. If the methodology is sound, please advise the most informative next optimization experiment. Do not relax the 2.5x threshold or discard individual strict breaches because a median bound is supported.
