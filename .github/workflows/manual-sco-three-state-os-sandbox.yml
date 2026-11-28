@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   isolated-attacker:
@@ -28,6 +28,20 @@ jobs:
         run: npm run typecheck:external
       - name: Run container-isolated attacker against generated SCO and matched minified control
         run: node --test test/sco-three-state-os-sandbox.test.js
+      - name: Persist source-pinned receipt on the research branch
+        if: success()
+        run: |
+          mkdir -p im-results
+          cp artifacts/sco-three-state-os-sandbox.json im-results/agent11-sco-three-state-os-sandbox-2026-11-28.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add im-results/agent11-sco-three-state-os-sandbox-2026-11-28.json
+          if git diff --cached --quiet; then
+            echo "Receipt already current"
+          else
+            git commit -m "Agent 11: preserve container-isolated SCO attack receipt"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
       - name: Upload exact source-pinned isolation and attack receipt
         if: always()
         uses: actions/upload-artifact@v4
