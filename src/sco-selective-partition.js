@@ -1243,7 +1243,7 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
         return 'string';
       case 'Identifier':
         if(expression.name==='undefined')return 'nullish';
-        if(aliases?.has(expression.name))return aliases.get(expression.name)??null;
+        if(aliases)return aliases.has(expression.name)?aliases.get(expression.name)??null:null;
         if(primitiveAliasKinds.has(expression.name))return primitiveAliasKinds.get(expression.name)??null;
         return primitiveAliases.has(expression.name)?'primitive':null;
       case 'MemberExpression': {
@@ -2569,22 +2569,50 @@ function partitionScoSelectedAsyncExports(file,options) {
     allPrivateBindings.get(name)===1));
   /** @type {Map<string,import('./ast').AstNode>} */
   const moduleFunctionDefinitions=new Map();
+  /** @type {Map<string,import('./ast').AstNode>} */
+  const moduleFunctionBindings=new Map();
   for(const statement of ast.body){
-    const declaration=statement.type==='ExportNamedDeclaration'&&statement.declaration?
-      statement.declaration:statement;
+    // Exported function values can escape to the client and are not a local
+    // server-side helper contract.
+    if(statement.type==='ExportNamedDeclaration'||statement.type==='ExportDefaultDeclaration')continue;
+    const declaration=statement;
     if(declaration.type==='FunctionDeclaration'&&declaration.id?.type==='Identifier'&&
        allPrivateBindings.get(declaration.id.name)===1){
       moduleFunctionDefinitions.set(declaration.id.name,declaration);
+      moduleFunctionBindings.set(declaration.id.name,declaration.id);
     }else if(declaration.type==='VariableDeclaration'&&declaration.kind==='const'){
       for(const item of declaration.declarations){
         if(item.id.type==='Identifier'&&item.init&&
            ['FunctionExpression','ArrowFunctionExpression'].includes(item.init.type)&&
            allPrivateBindings.get(item.id.name)===1){
           moduleFunctionDefinitions.set(item.id.name,item.init);
+          moduleFunctionBindings.set(item.id.name,item.id);
         }
       }
     }
   }
+  // Reject module helpers that are reassigned, exported by reference, passed
+  // as values, or otherwise escape the direct-call-only proof.
+  for(const [name,binding] of moduleFunctionBindings){
+    let escaped=false;
+    walk(ast,(node,parent,key)=>{
+      if(node.type!=='Identifier'||node.name!==name||node===binding)return;
+      if(parent?.type==='CallExpression'&&parent.callee===node&&!parent.optional)return;
+      if(isStaticKey(parent,key))return;
+      escaped=true;
+    });
+    if(escaped){
+      moduleFunctionDefinitions.delete(name);
+    }
+  }
+  let moduleHasDynamicScope=false;
+  walk(ast,node=>{
+    if(node.type==='WithStatement'||
+       node.type==='CallExpression'&&node.callee.type==='Identifier'&&node.callee.name==='eval'){
+      moduleHasDynamicScope=true;
+    }
+  });
+  if(moduleHasDynamicScope)moduleFunctionDefinitions.clear();
   for(const body of privateBodies){
     // The selected function and helpers execute in a different ESM module
     // on a trusted Node server. Module metadata and dynamic import therefore
