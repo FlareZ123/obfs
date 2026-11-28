@@ -200,8 +200,14 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
         blockers.push(prefix+' is not pinned to the dispatched candidate SHA');
       }
       if(!isRecord(evidence.dependencyPreparation)||
-         evidence.dependencyPreparation.removedUnusedGeminiJs!==true){
-        unresolved.push(prefix+' does not contain the verified dependency-preparation receipt');
+         evidence.dependencyPreparation.removedUnusedGeminiJs!==true||
+         evidence.dependencyPreparation.sourceAliasAdded!==true){
+        unresolved.push(prefix+' does not contain the verified dependency and source-alias preparation receipt');
+      }
+      for(const field of ['tsconfigSha256','preparedTsconfigSha256']){
+        if(typeof evidence[field]!=='string'||!/^[0-9a-f]{64}$/u.test(evidence[field])){
+          unresolved.push(prefix+' is missing the '+field+' provenance hash');
+        }
       }
       if(!isRecord(evidence.results)){
         unresolved.push(prefix+' is missing static attacker results');
