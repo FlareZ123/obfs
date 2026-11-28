@@ -217,6 +217,7 @@ function validateSnoResident(document,artifact,expectedSha,blockers,unresolved){
 
   /** @type {Array<[number,number]>} */
   const appWorkloads=[[1,50000],[50,2500],[1000,80],[10000,5]];
+  /** @type {Array<[number,number]>} */
   const leafWorkloads=compact?[[0,200000000],[0,400000000]]:
     [[0,40000000],[0,80000000]];
   let totalStrictCpu=0;

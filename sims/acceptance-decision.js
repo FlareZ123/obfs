@@ -81,6 +81,7 @@ function isRecord(value){
  * @param {string} expectedSha
  * @param {unknown} artifactHashesValue
  * @param {unknown} attackerEvidenceValue
+ * @param {unknown} budgetEvidenceValue
  * @returns {AcceptanceDecision}
  */
 function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactHashesValue,attackerEvidenceValue,budgetEvidenceValue){
