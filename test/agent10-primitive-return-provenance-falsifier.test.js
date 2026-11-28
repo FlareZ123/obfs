@@ -129,15 +129,15 @@ test('SCO refuses primitive returns when local helpers are shadowed, reassigned 
     }
   ];
   for(const item of cases){
-    assert.throws(()=>partitionDirect(item.body,item.helper),/realm-local prototype/u,
+    assert.throws(()=>partitionDirect(item.body,item.helper),/Selective SCO/u,
       item.helper+' / '+item.body);
   }
   assert.throws(()=>partitionDirect(
     "function identity(value){return value;} const text='abc'; return identity(text).toString();",''
-  ),/realm-local prototype/u);
+  ),/Selective SCO/u);
   assert.throws(()=>partitionDirect(
     "const identity=value=>value; const text='abc'; return identity(text).toString();",''
-  ),/realm-local prototype/u);
+  ),/Selective SCO/u);
 });
 
 test('SCO preserves own string reads through a local function declaration',()=>{
