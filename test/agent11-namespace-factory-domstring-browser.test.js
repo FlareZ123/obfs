@@ -94,22 +94,26 @@ async function close(server){
  * @param {string} origin
  * @param {string} variant
  * @param {import('puppeteer-core').Browser} browser
- * @returns {Promise<{observed:string,direct:string,value:number,safe:number}>}
+ * @returns {Promise<{observed?:string,direct?:string,value?:number,safe?:number,
+ *   errors:string[],loadError:string|null}>}
  */
 async function readInChromium(origin,variant,browser){
   const page=await browser.newPage();
   /** @type {string[]} */
   const errors=[];
   page.on('pageerror',error=>errors.push(String(error)));
+  let result=null;
+  let loadError=null;
   try{
     await page.goto(origin+'/'+variant+'/index.html',{waitUntil:'load'});
     await page.waitForFunction('globalThis.__result !== undefined',{timeout:10000});
-    const result=await page.evaluate(()=>globalThis.__result);
-    assert.deepEqual(errors,[],variant+' browser page errors');
-    return result;
+    result=await page.evaluate(()=>globalThis.__result);
+  }catch(error){
+    loadError=String(error?.message||error);
   }finally{
     await page.close();
   }
+  return {...(result||{}),errors,loadError};
 }
 
 test('consumer-side namespace import factory is classified as a native DOMString source sink',()=>{
@@ -192,14 +196,6 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
       const origin='http://127.0.0.1:'+port+'/'+mode;
       const native=await readInChromium(origin,'native',browser);
       const emitted=await readInChromium(origin,'emitted',browser);
-      assert.equal(native.value,71,mode+' native computation');
-      assert.equal(native.safe,23,mode+' native safe control');
-      assert.equal(native.observed,native.direct,
-        mode+' native Web IDL DOMString must equal native Function#toString');
-      assert.equal(emitted.observed,emitted.direct,
-        mode+' emitted Web IDL DOMString must equal emitted Function#toString');
-      assert.deepEqual(emitted,native,
-        mode+' namespace-imported factory changed exact native Function source');
       const receipt=receipts.find(item=>item.mode===mode);
       assert.ok(receipt);
       receipts[receipts.indexOf(receipt)]={
@@ -208,9 +204,12 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
         emittedSource:emitted.observed,
         nativeDirectSource:native.direct,
         emittedDirectSource:emitted.direct,
-        nativeSourceValid:native.observed===native.direct,
-        emittedSourceValid:emitted.observed===emitted.direct,
-        sourceParity:JSON.stringify(emitted)===JSON.stringify(native),
+        nativeSourceValid:typeof native.observed==='string'&&native.observed===native.direct,
+        emittedSourceValid:typeof emitted.observed==='string'&&emitted.observed===emitted.direct,
+        nativeErrors:native.errors,emittedErrors:emitted.errors,
+        nativeLoadError:native.loadError,emittedLoadError:emitted.loadError,
+        sourceParity:native.observed===emitted.observed&&native.direct===emitted.direct&&
+          native.value===emitted.value&&native.safe===emitted.safe,
         nativeValue:native.value,emittedValue:emitted.value,
         nativeSafe:native.safe,emittedSafe:emitted.safe
       };
@@ -236,6 +235,14 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
       }))
     })+'\n');
     for(const receipt of receipts){
+      assert.equal(receipt.nativeLoadError,null,String(receipt.mode)+' native page load');
+      assert.equal(receipt.emittedLoadError,null,String(receipt.mode)+' emitted page load');
+      assert.deepEqual(receipt.nativeErrors,[],String(receipt.mode)+' native browser errors');
+      assert.deepEqual(receipt.emittedErrors,[],String(receipt.mode)+' emitted browser errors');
+      assert.equal(receipt.nativeValue,71,String(receipt.mode)+' native computation');
+      assert.equal(receipt.emittedValue,71,String(receipt.mode)+' emitted computation');
+      assert.equal(receipt.nativeSafe,23,String(receipt.mode)+' native safe control');
+      assert.equal(receipt.emittedSafe,23,String(receipt.mode)+' emitted safe control');
       assert.equal(receipt.nativeSourceValid,true,String(receipt.mode)+' native DOMString conversion');
       assert.equal(receipt.emittedSourceValid,true,String(receipt.mode)+' emitted DOMString conversion');
       assert.equal(receipt.sourceParity,true,String(receipt.mode)+' exact native/emitted Function#toString parity');
