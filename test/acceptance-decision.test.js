@@ -55,6 +55,7 @@ function passingAttackerEvidence(){
   const record=(name,document,index)=>({
     name,sha256:String(index+3).repeat(64),document
   });
+  /** @param {'linux'|'win32'} platform */
   const jsimplifier=(platform)=>({
     toolCommit:'eaa72ae63758957ac95b2f5e3391fefb96827987',
     candidateSourceCommit:candidateSha,
@@ -149,6 +150,7 @@ function passingBudgetEvidence(){
       allOutputsEquivalent:true
     };
   };
+  /** @param {'linux'|'win32'} platform @param {boolean} compact */
   const snoReport=(platform,compact)=>{
     const leaf=compact?[[0,200000000],[0,400000000]]:
       [[0,40000000],[0,80000000]];
