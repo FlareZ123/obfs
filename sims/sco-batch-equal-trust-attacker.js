@@ -196,7 +196,7 @@ function browserAttackerSource(inputs){
  * server-only ESM implementation, credential and authorization handler.
  *
  * @returns {Promise<{
- *  source:string,platform:NodeJS.Platform,node:string,
+ *  source:string,sourceCommit:string|null,platform:NodeJS.Platform,node:string,
  *  generated:{sourceSha256:string,sourceBytes:number,cloned:number},
  *  ordinaryMinified:{sourceSha256:string,sourceBytes:number,cloned:number},
  *  heldoutOutputsMatched:boolean,oneObservedWireBatchPerVariant:boolean,
