@@ -27,6 +27,19 @@ const REQUIRED_DIMENSIONS=Object.freeze([
 ]);
 
 /** @param {unknown} value @returns {value is Record<string,unknown>} */
+const REQUIRED_SECURITY_AXES=Object.freeze([
+  'staticReconstruction',
+  'dynamicInstrumentation',
+  'unauthorizedModification',
+  'environmentControl',
+  'authorizedServiceRelay'
+]);
+const REQUIRED_SECURITY_MODES=Object.freeze(['coo','sno','sco']);
+const REQUIRED_ARTIFACTS=Object.freeze([
+  Object.freeze({name:'release-evidence-Linux.json',platform:'linux'}),
+  Object.freeze({name:'release-evidence-Windows.json',platform:'win32'})
+]);
+
 function isRecord(value){
   return value!==null&&typeof value==='object'&&!Array.isArray(value);
 }
@@ -99,6 +112,27 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
     }
     if(artifactHashes.length!==documents.length){
       unresolved.push('Artifact hash count does not match the parsed evidence count');
+    }
+    const requiredByName=new Map(REQUIRED_ARTIFACTS.map(item=>[
+      item.name,item.platform
+    ]));
+    const seenRequiredNames=new Set();
+    for(const item of artifactHashes){
+      const expectedPlatform=requiredByName.get(item.name);
+      if(expectedPlatform===undefined){
+        unresolved.push('Unexpected evidence artifact filename '+item.name);
+      }else{
+        seenRequiredNames.add(item.name);
+        if(item.platform!==expectedPlatform){
+          blockers.push('Evidence artifact '+item.name+
+            ' claims platform '+item.platform+' instead of '+expectedPlatform);
+        }
+      }
+    }
+    for(const required of REQUIRED_ARTIFACTS){
+      if(!seenRequiredNames.has(required.name)){
+        unresolved.push('Missing required evidence artifact '+required.name);
+      }
     }
   }
 
@@ -197,6 +231,8 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
           }else{
             unresolved.push(prefix+' does not classify the SCO functional replay');
           }
+        }else if(evidence.verdict!=='demonstrated-functional-clone'){
+          unresolved.push(prefix+' does not identify the observed authorized SCO replay as a demonstrated relay');
         }
         for(const field of ['privateSourceExtraction','unauthorizedTokenBypass']){
           const status=evidence[field];
@@ -209,18 +245,78 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
       }
     }
 
+    if(Array.isArray(summary.attackedModes)&&isRecord(summary.attackEvidence)){
+      const reported=[...summary.attackedModes].sort();
+      const observed=Object.entries(summary.attackEvidence)
+        .filter(([,evidence])=>isRecord(evidence)&&
+          evidence.verdict==='demonstrated-functional-clone')
+        .map(([mode])=>mode).sort();
+      if(JSON.stringify(reported)!==JSON.stringify(observed)){
+        unresolved.push(prefix+' attacked-mode inventory disagrees with per-mode evidence');
+      }
+    }
+
     if(!isRecord(summary.securityAxes)){
       unresolved.push(prefix+' is missing the independent security-axis matrix');
     }else{
+      const suppliedAxes=Object.keys(summary.securityAxes);
+      for(const axis of REQUIRED_SECURITY_AXES){
+        if(!Object.hasOwn(summary.securityAxes,axis)){
+          unresolved.push(prefix+' is missing security axis '+axis);
+        }
+      }
+      for(const axis of suppliedAxes){
+        if(!REQUIRED_SECURITY_AXES.includes(axis)){
+          unresolved.push(prefix+' contains unknown security axis '+axis);
+        }
+      }
+      for(const axis of REQUIRED_SECURITY_AXES){
+        const values=summary.securityAxes[axis];
+        if(!isRecord(values)){
+          unresolved.push(prefix+' security axis '+axis+' is not a mode map');
+          continue;
+        }
+        for(const mode of REQUIRED_SECURITY_MODES){
+          if(!Object.hasOwn(values,mode)){
+            unresolved.push(prefix+' security axis '+axis+' is missing '+mode);
+          }
+        }
+        for(const mode of Object.keys(values)){
+          if(!REQUIRED_SECURITY_MODES.includes(mode)){
+            unresolved.push(prefix+' security axis '+axis+' has unknown mode '+mode);
+          }
+        }
+      }
+      const relay=summary.securityAxes.authorizedServiceRelay;
+      if(isRecord(relay)){
+        if(relay.coo!=='not-applicable'||relay.sno!=='not-applicable'){
+          unresolved.push(prefix+' must mark non-SCO service relay as not-applicable');
+        }
+        if(relay.sco!=='legitimate-token-relay-reproduces-output'){
+          unresolved.push(prefix+' is missing the explicit authorized SCO relay classification');
+        }
+      }
       /**
        * @param {unknown} value
        * @param {string} location
        */
       const inspectAxes=(value,location)=>{
         if(typeof value==='string'){
-          if(value==='not-applicable'||value==='resisted'||
-             value==='resisted-within-budget'||value==='passed'||
-             value==='legitimate-token-relay-reproduces-output')return;
+          if(value==='not-applicable'){
+            if(location==='securityAxes.authorizedServiceRelay.coo'||
+               location==='securityAxes.authorizedServiceRelay.sno')return;
+            unresolved.push(prefix+' security axis '+location+
+              ' is not applicable where a result is required');
+            return;
+          }
+          if(value==='legitimate-token-relay-reproduces-output'){
+            if(location==='securityAxes.authorizedServiceRelay.sco')return;
+            blockers.push(prefix+' security axis '+location+
+              ' misclassifies an authorized SCO relay');
+            return;
+          }
+          if(value==='resisted'||value==='resisted-within-budget'||
+             value==='passed')return;
           if(/not-measured|not-established|unmeasured|inconclusive/iu.test(value)){
             unresolved.push(prefix+' security axis '+location+' is '+value);
           }else{
