@@ -29,21 +29,21 @@ function graph(){
       path:'safe.mjs',sourceType:'module',
       code:[
         'const owner={safePrivate:23};',
-        'export function safe(){return owner.safePrivate;}'
+        'export const safeValue=owner.safePrivate;'
       ].join('\n')
     },
     {
       path:'entry.mjs',sourceType:'module',
       code:[
         'import * as dom from "./target.mjs";',
-        'import {safe} from "./safe.mjs";',
+        'import {safeValue} from "./safe.mjs";',
         'const owner={privateField:71};',
         'const inspect=function privateBinding(){return owner.privateField;};',
         'dom.makeTarget().setAttribute("data-source",inspect);',
         'globalThis.__result={',
         'observed:dom.makeTarget().getAttribute("data-source"),',
         'direct:Function.prototype.toString.call(inspect),',
-        'value:inspect(),safe:safe()',
+        'value:inspect(),safe:safeValue',
         '};'
       ].join('\n')
     }
@@ -288,9 +288,9 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
 test('separate safe own-property graph retains positive rewrite yield in every mode',()=>{
   const files=[
     {path:'safe.mjs',sourceType:'module',
-      code:'const owner={safePrivate:23};export function safe(){return owner.safePrivate;}'},
+      code:'const owner={safePrivate:23};export const safeValue=owner.safePrivate;'},
     {path:'entry.mjs',sourceType:'module',
-      code:'import {safe} from "./safe.mjs";export const result=safe();'}
+      code:'import {safeValue} from "./safe.mjs";export const result=safeValue;'}
   ];
   assert.equal(hasImportedDomStringSourceSink(files),false);
   for(const mode of MODES){
