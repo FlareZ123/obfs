@@ -165,7 +165,7 @@ function passingBudgetEvidence(){
     };
   };
   return REQUIRED_BUDGET_ARTIFACTS.map((artifact,index)=>({
-    name:artifact.name,sha256:String(index+1).repeat(64),
+    name:artifact.name,sha256:String(index+1).padStart(64,'0'),
     document:artifact.kind==='sco-batch'?
       scoReport(artifact.platform,/** @type {'resident'|'stability'|'fresh-client'} */(artifact.variant)):
       snoReport(artifact.platform,artifact.variant==='compact')
@@ -605,7 +605,7 @@ test('unexpected artifact filenames cannot substitute for platform receipts',()=
   const hashes=artifactHashesFor(documents);
   hashes[0].name='untrusted-linux.json';
   const decision=evaluateAcceptance(
-    successfulJobs(),documents,candidateSha,hashes,[]
+    successfulJobs(),documents,candidateSha,hashes,[],passingBudgetEvidence()
   );
   assert.equal(decision.verdict,'RESEARCH-INCONCLUSIVE');
   assert.ok(decision.unresolved.some(value=>value.includes(
@@ -636,7 +636,7 @@ test('a raw SCO CPU pair above 2.5x vetoes acceptance even if the producer count
   ],{budgetEvidence});
   assert.equal(result.status,1);
   assert.equal(result.decision.verdict,'RELEASE-BLOCKED');
-  assert.ok(result.decision.blockers.some(value=>value.includes(
+  assert.ok(result.decision.blockers.some(/** @param {string} value */ value=>value.includes(
     'observed SCO CPU pair(s) above 2.5x')));
 });
 
