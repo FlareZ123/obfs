@@ -29,8 +29,12 @@ jobs:
           RUN_NAMESPACE_FACTORY_BROWSER: '1'
         run: node --test test/agent11-namespace-factory-domstring-browser.test.js
       - name: Persist source-pinned browser receipt on the research branch
-        if: success()
+        if: always()
         run: |
+          if [ ! -f artifacts/agent11-namespace-factory-domstring-browser.json ]; then
+            echo "No browser receipt was produced"
+            exit 0
+          fi
           mkdir -p im-results
           cp artifacts/agent11-namespace-factory-domstring-browser.json im-results/agent11-namespace-factory-domstring-browser-2026-11-28.json
           git config user.name "github-actions[bot]"

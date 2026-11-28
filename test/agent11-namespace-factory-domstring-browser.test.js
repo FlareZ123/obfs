@@ -140,12 +140,7 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
     const entry=transformed.files.find(file=>file.path==='entry.mjs');
     const safe=transformed.files.find(file=>file.path==='safe.mjs');
     assert.ok(entry&&safe);
-    assert.match(String(entry.code),/privateField/u,
-      mode+': source-observed consumer binding must not have its own field renamed');
-    assert.ok(safe.metrics.properties>=1,
-      mode+': independent safe module must retain positive own-property rewrite yield');
-    assert.equal(safe.metrics.bindings,0);
-    assert.equal(safe.metrics.literals,0);
+    const entryContainsPrivateField=String(entry.code).includes('privateField');
     const routes=new Map();
     for(const file of transformed.files){
       routes.set('/'+file.path,{
@@ -158,6 +153,7 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
       mode,
       entryProperties:entry.metrics.properties,
       entryBindings:entry.metrics.bindings,
+      entryContainsPrivateField,
       safeProperties:safe.metrics.properties,
       safeBindings:safe.metrics.bindings,
       safeLiterals:safe.metrics.literals,
@@ -210,7 +206,11 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
         ...receipt,
         nativeSource:native.observed,
         emittedSource:emitted.observed,
-        sourceParity:native.observed===emitted.observed,
+        nativeDirectSource:native.direct,
+        emittedDirectSource:emitted.direct,
+        nativeSourceValid:native.observed===native.direct,
+        emittedSourceValid:emitted.observed===emitted.direct,
+        sourceParity:JSON.stringify(emitted)===JSON.stringify(native),
         nativeValue:native.value,emittedValue:emitted.value,
         nativeSafe:native.safe,emittedSafe:emitted.safe
       };
@@ -231,9 +231,19 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
       baseSourceSha:BASE_SOURCE_SHA,chromiumVersion:report.chromiumVersion,
       cases:receipts.map(item=>({
         mode:item.mode,entryProperties:item.entryProperties,
+        entryContainsPrivateField:item.entryContainsPrivateField,
         safeProperties:item.safeProperties,sourceParity:item.sourceParity
       }))
     })+'\n');
+    for(const receipt of receipts){
+      assert.equal(receipt.nativeSourceValid,true,String(receipt.mode)+' native DOMString conversion');
+      assert.equal(receipt.emittedSourceValid,true,String(receipt.mode)+' emitted DOMString conversion');
+      assert.equal(receipt.sourceParity,true,String(receipt.mode)+' exact native/emitted Function#toString parity');
+      assert.equal(receipt.entryContainsPrivateField,true,String(receipt.mode)+' source-observed property must remain unchanged');
+      assert.ok(Number(receipt.safeProperties)>=1,String(receipt.mode)+' safe island must retain positive property rewrite yield');
+      assert.equal(receipt.safeBindings,0);
+      assert.equal(receipt.safeLiterals,0);
+    }
   }finally{
     if(browser)await browser.close();
     await close(server);
