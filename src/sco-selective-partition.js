@@ -525,9 +525,10 @@ function isServerEnvironmentRead(expression){
  * @param {boolean} [checkHostConfiguration] Only relocated private code inherits a new host configuration.
  * @param {Map<string,import('./ast').AstNode>|null} [moduleFunctions] Unambiguous module-local function declarations.
  * @param {Set<string>|null} [formalNames] Names shadowing module bindings in the analyzed function.
+ * @param {Set<string>|null} [unsafeModuleFunctions] Module helpers whose bindings can escape or change.
  * @returns {'prototype'|'RegExp match'|'intrinsic state'|'error stack'|'configuration'|'entropy'|'clock'|null}
  */
-function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions=null,formalNames=null){
+function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions=null,formalNames=null,unsafeModuleFunctions=null){
   const intrinsicNames=new Set(['Object','Array','Function','String','Number',
     'Boolean','Symbol','BigInt','RegExp','Date','Map','Set','WeakMap','WeakSet',
     'Promise','Error','AggregateError','EvalError','RangeError','ReferenceError',
@@ -1118,11 +1119,32 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
   }
   if(moduleFunctions){
     for(const [name,fn] of moduleFunctions){
-      if(primitiveFunctions.has(name)||ambiguousPrimitiveFunctions.has(name)||
-         bodyBindings.has(name)||parameterNames.has(name))continue;
+      if(primitiveFunctions.has(name)){
+        ambiguousPrimitiveFunctions.add(name);
+        continue;
+      }
+      if(bodyBindings.has(name)||parameterNames.has(name)){
+        ambiguousPrimitiveFunctions.add(name);
+        continue;
+      }
       primitiveFunctions.set(name,fn);
     }
   }
+  if(unsafeModuleFunctions){
+    for(const name of unsafeModuleFunctions)ambiguousPrimitiveFunctions.add(name);
+  }
+  if(bodyHasDynamicScope){
+    for(const name of primitiveFunctions.keys())ambiguousPrimitiveFunctions.add(name);
+  }
+  /** @type {Set<string>} */
+  const observedFormalNames=new Set(parameterNames);
+  walk(body,node=>{
+    if(['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(node.type)){
+      for(const parameter of node.params??[]){
+        if(parameter.type==='Identifier')observedFormalNames.add(parameter.name);
+      }
+    }
+  });
   // A function binding used as a value can escape to a caller that mutates
   // its own realm-specific properties. Only direct calls retain this narrow
   // return-provenance proof.
@@ -1627,11 +1649,24 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
     if(node.type==='MemberExpression'){
       const key=keyName(node);
       const primitiveReceiver=primitiveKind(node.object);
-      // A member read on an unproved call/new result may dispatch through a
-      // realm-local prototype. Local synchronous helpers are admitted only
-      // when their complete return set proves a primitive value.
+      // A member read on an unproved result from a known local helper is
+      // unsafe even when the property might be an own field: the helper's
+      // return type has not been established.
+      const localCallName=node.object.type==='CallExpression'&&node.object.callee.type==='Identifier'?
+        node.object.callee.name:null;
+      if(localCallName!==null&&
+         (primitiveFunctions.has(localCallName)||ambiguousPrimitiveFunctions.has(localCallName))&&
+         primitiveReceiver===null){
+        prototypeTouched=true;
+      }
+      // Unknown call/new results are refused for known inherited prototype
+      // members, while host-specific object APIs retain their own classifiers.
       if((node.object.type==='CallExpression'||node.object.type==='NewExpression')&&
          primitiveReceiver===null&&realmPrototypeMethods.has(key??'')){
+        prototypeTouched=true;
+      }
+      if(node.object.type==='Identifier'&&observedFormalNames.has(node.object.name)&&
+         realmPrototypeMethods.has(key??'')){
         prototypeTouched=true;
       }
       const dateReceiver=(node.object.type==='NewExpression'&&isDateConstructor(node.object.callee)||
@@ -2592,28 +2627,37 @@ function partitionScoSelectedAsyncExports(file,options) {
   const moduleFunctionDefinitions=new Map();
   /** @type {Map<string,import('./ast').AstNode>} */
   const moduleFunctionBindings=new Map();
+  const unsafeModuleFunctionNames=new Set();
   for(const statement of ast.body){
-    // Exported function values can escape to the client and are not a local
-    // server-side helper contract.
-    if(statement.type==='ExportNamedDeclaration'||statement.type==='ExportDefaultDeclaration')continue;
-    const declaration=statement;
-    if(declaration.type==='FunctionDeclaration'&&declaration.id?.type==='Identifier'&&
-       allPrivateBindings.get(declaration.id.name)===1){
-      moduleFunctionDefinitions.set(declaration.id.name,declaration);
-      moduleFunctionBindings.set(declaration.id.name,declaration.id);
+    const exported=statement.type==='ExportNamedDeclaration'||statement.type==='ExportDefaultDeclaration';
+    const declaration=exported?statement.declaration:statement;
+    if(!declaration)continue;
+    if(declaration.type==='FunctionDeclaration'&&declaration.id?.type==='Identifier'){
+      const name=declaration.id.name;
+      if(moduleFunctionDefinitions.has(name))unsafeModuleFunctionNames.add(name);
+      else{
+        moduleFunctionDefinitions.set(name,declaration);
+        moduleFunctionBindings.set(name,declaration.id);
+      }
+      if(exported||allPrivateBindings.get(name)!==1)unsafeModuleFunctionNames.add(name);
     }else if(declaration.type==='VariableDeclaration'&&declaration.kind==='const'){
       for(const item of declaration.declarations){
         if(item.id.type==='Identifier'&&item.init&&
-           ['FunctionExpression','ArrowFunctionExpression'].includes(item.init.type)&&
-           allPrivateBindings.get(item.id.name)===1){
-          moduleFunctionDefinitions.set(item.id.name,item.init);
-          moduleFunctionBindings.set(item.id.name,item.id);
+           ['FunctionExpression','ArrowFunctionExpression'].includes(item.init.type)){
+          const name=item.id.name;
+          if(moduleFunctionDefinitions.has(name))unsafeModuleFunctionNames.add(name);
+          else{
+            moduleFunctionDefinitions.set(name,item.init);
+            moduleFunctionBindings.set(name,item.id);
+          }
+          if(exported||allPrivateBindings.get(name)!==1)unsafeModuleFunctionNames.add(name);
         }
       }
     }
   }
-  // Reject module helpers that are reassigned, exported by reference, passed
-  // as values, or otherwise escape the direct-call-only proof.
+  // Reassignment, export, value escape and dynamic scope disable return
+  // proofs but retain the name so member reads from an unknown helper result
+  // are refused rather than mistaken for an ordinary unknown call.
   for(const [name,binding] of moduleFunctionBindings){
     let escaped=false;
     walk(ast,(node,parent,key)=>{
@@ -2622,9 +2666,7 @@ function partitionScoSelectedAsyncExports(file,options) {
       if(isStaticKey(parent,key))return;
       escaped=true;
     });
-    if(escaped){
-      moduleFunctionDefinitions.delete(name);
-    }
+    if(escaped)unsafeModuleFunctionNames.add(name);
   }
   let moduleHasDynamicScope=false;
   walk(ast,node=>{
@@ -2633,7 +2675,9 @@ function partitionScoSelectedAsyncExports(file,options) {
       moduleHasDynamicScope=true;
     }
   });
-  if(moduleHasDynamicScope)moduleFunctionDefinitions.clear();
+  if(moduleHasDynamicScope){
+    for(const name of moduleFunctionDefinitions.keys())unsafeModuleFunctionNames.add(name);
+  }
   for(const body of privateBodies){
     // The selected function and helpers execute in a different ESM module
     // on a trusted Node server. Module metadata and dynamic import therefore
@@ -2668,9 +2712,38 @@ function partitionScoSelectedAsyncExports(file,options) {
     if(usesUnprovedRelocatedTextDecoder(body)){
       throw new TypeError('Private SCO export or helper uses unproved cross-realm text decoding');
     }
-    const realmEffect=realmStateObservation(body,true,moduleFunctionDefinitions,privateFormals.get(body));
+    const realmEffect=realmStateObservation(body,true,moduleFunctionDefinitions,privateFormals.get(body),unsafeModuleFunctionNames);
     if(realmEffect) {
       throw new TypeError('Selective SCO cannot partition realm-local '+realmEffect+' access');
+    }
+    // Follow direct calls into unexported module-local helpers. A helper can
+    // mutate prototypes or read realm-bound parameter methods even when the
+    // selected entry point itself contains no such operation.
+    const helperQueue=[];
+    const queueHelperCalls=(root,shadowed)=>{
+      walk(root,node=>{
+        if(node.type==='CallExpression'&&node.callee.type==='Identifier'&&
+           moduleFunctionDefinitions.has(node.callee.name)&&!shadowed.has(node.callee.name)){
+          helperQueue.push(node.callee.name);
+        }
+      });
+    };
+    const bodyShadowed=new Set([...collectBindings(body).keys(),...(privateFormals.get(body)??[])]);
+    queueHelperCalls(body,bodyShadowed);
+    const scannedHelpers=new Set();
+    while(helperQueue.length){
+      const helperName=helperQueue.shift();
+      if(scannedHelpers.has(helperName))continue;
+      scannedHelpers.add(helperName);
+      const helper=moduleFunctionDefinitions.get(helperName);
+      if(!helper)continue;
+      const helperFormals=new Set(helper.params.filter(
+        (/** @type {import('./ast').AstNode} */ parameter)=>parameter.type==='Identifier'
+      ).map((/** @type {import('./ast').AstNode} */ parameter)=>parameter.name));
+      const helperEffect=realmStateObservation(helper.body,true,moduleFunctionDefinitions,helperFormals,unsafeModuleFunctionNames);
+      if(helperEffect)throw new TypeError('Selective SCO cannot partition realm-local '+helperEffect+' in private helper '+helperName);
+      const helperShadowed=new Set([...collectBindings(helper.body).keys(),...helperFormals]);
+      queueHelperCalls(helper.body,helperShadowed);
     }
     // A declaration in this function's outermost block shadows the host
     // binding throughout the body. The bounded proof avoids mistaking safe
