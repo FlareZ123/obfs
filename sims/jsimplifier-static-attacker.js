@@ -202,13 +202,14 @@ async function runEvidence(root){
         process.env.JSIMPLIFIER_PATCHED_PACKAGE_SHA256??sha256(packageText),
       preparedPackageLockSha256:
         process.env.JSIMPLIFIER_PATCHED_LOCK_SHA256??sha256(lockText),
-      tsconfigSha256:process.env.JSIMPLIFIER_TSCONFIG_SHA256??null,
-      preparedTsconfigSha256:
-        process.env.JSIMPLIFIER_PATCHED_TSCONFIG_SHA256??null,
+      sourceImportOriginalSha256:
+        process.env.JSIMPLIFIER_SOURCE_IMPORT_ORIGINAL_SHA256??null,
+      sourceImportPatchedSha256:
+        process.env.JSIMPLIFIER_SOURCE_IMPORT_PATCHED_SHA256??null,
       dependencyPreparation:{
         sourceCommit:process.env.JSIMPLIFIER_SOURCE_COMMIT??TOOL_COMMIT,
         removedUnusedGeminiJs:process.env.JSIMPLIFIER_GEMINI_DEP_REMOVED==='true',
-        sourceAliasAdded:process.env.JSIMPLIFIER_TSCONFIG_ALIAS_ADDED==='true'
+        sourceImportPatched:process.env.JSIMPLIFIER_SOURCE_IMPORT_PATCHED==='true'
       },
       mode:'--model=none --skip-dynamic-analysis --skip-mixed-analysis --skip-llm',
       originalMathSha256:sha256(graphs.native[0].code),
