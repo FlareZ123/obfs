@@ -55,10 +55,10 @@ function passingAttackerEvidence(){
   const record=(name,document,index)=>({
     name,sha256:String(index+3).repeat(64),document
   });
-  const jsimplifier=()=>({
+  const jsimplifier=(platform)=>({
     toolCommit:'eaa72ae63758957ac95b2f5e3391fefb96827987',
     candidateSourceCommit:candidateSha,
-    node:'v22.23.4',platform:'linux',
+    node:'v22.23.4',platform,
     sourceImportOriginalSha256:'a'.repeat(64),
     sourceImportPatchedSha256:'b'.repeat(64),
     dependencyPreparation:{removedUnusedGeminiJs:true,sourceImportPatched:true},
@@ -77,8 +77,8 @@ function passingAttackerEvidence(){
     chromium:null
   });
   return [
-    record('jsimplifier-Linux/jsimplifier-Linux.json',jsimplifier(),0),
-    record('jsimplifier-Windows/jsimplifier-Windows.json',jsimplifier(),1),
+    record('jsimplifier-Linux/jsimplifier-Linux.json',jsimplifier('linux'),0),
+    record('jsimplifier-Windows/jsimplifier-Windows.json',jsimplifier('win32'),1),
     record('four-way-cross-runtime-Linux/four-way-cross-runtime-Linux.json',{
       sourceCommit:candidateSha,node:'v22.23.4',platform:'linux',
       sourceHashesMatch:true,

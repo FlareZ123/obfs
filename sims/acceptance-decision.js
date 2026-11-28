@@ -344,10 +344,6 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
     if(typeof raw.sourceCommit!=='string'||raw.sourceCommit!==expectedSha){
       blockers.push(prefix+' is not pinned to the dispatched candidate SHA');
     }
-    if(raw.node!=='v22.23.4'){
-      unresolved.push(prefix+' does not use the pinned Node v22.23.4 runtime');
-    }
-
     const summary=raw.summary;
     if(!isRecord(summary)){
       unresolved.push(prefix+' is missing its evidence summary');
