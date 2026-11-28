@@ -150,6 +150,130 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
     }
   }
 
+  const attackerRecords=Array.isArray(attackerEvidenceValue)?attackerEvidenceValue:[];
+  if(!Array.isArray(attackerEvidenceValue)){
+    unresolved.push('Attacker evidence collection is not an array');
+  }
+  if(attackerRecords.length!==REQUIRED_ATTACKER_ARTIFACTS.length){
+    unresolved.push('Expected '+REQUIRED_ATTACKER_ARTIFACTS.length+
+      ' retained attacker evidence artifacts; found '+attackerRecords.length);
+  }
+  const attackerByName=new Map();
+  for(const [index,raw] of attackerRecords.entries()){
+    if(!isRecord(raw)||typeof raw.name!=='string'||
+       typeof raw.sha256!=='string'||!Object.hasOwn(raw,'document')){
+      unresolved.push('Attacker artifact record '+index+' is malformed');
+      continue;
+    }
+    if(!/^[0-9a-f]{64}$/u.test(raw.sha256)){
+      unresolved.push('Attacker artifact '+raw.name+' has a malformed SHA-256');
+    }
+    if(attackerByName.has(raw.name)){
+      blockers.push('Duplicate attacker artifact record for '+raw.name);
+    }
+    attackerByName.set(raw.name,raw);
+    attackerArtifactHashes.push({name:raw.name,sha256:raw.sha256});
+  }
+  const requiredAttackerNames=new Set(REQUIRED_ATTACKER_ARTIFACTS.map(item=>item.name));
+  for(const name of attackerByName.keys()){
+    if(!requiredAttackerNames.has(name)){
+      unresolved.push('Unexpected attacker evidence artifact '+name);
+    }
+  }
+  for(const required of REQUIRED_ATTACKER_ARTIFACTS){
+    const record=attackerByName.get(required.name);
+    if(!record){
+      unresolved.push('Missing required attacker evidence artifact '+required.name);
+      continue;
+    }
+    const evidence=record.document;
+    const prefix='Attacker evidence '+required.name;
+    if(!isRecord(evidence)){
+      unresolved.push(prefix+' is not a JSON object');
+      continue;
+    }
+    if(required.kind==='jsimplifier'){
+      if(evidence.toolCommit!==JSIMPLIFIER_COMMIT){
+        blockers.push(prefix+' is not from the pinned JSIMPLIFIER commit');
+      }
+      if(evidence.candidateSourceCommit!==expectedSha){
+        blockers.push(prefix+' is not pinned to the dispatched candidate SHA');
+      }
+      if(!isRecord(evidence.dependencyPreparation)||
+         evidence.dependencyPreparation.removedUnusedGeminiJs!==true){
+        unresolved.push(prefix+' does not contain the verified dependency-preparation receipt');
+      }
+      if(!isRecord(evidence.results)){
+        unresolved.push(prefix+' is missing static attacker results');
+      }else{
+        const minified=evidence.results.minified;
+        const published=evidence.results.published;
+        const minifiedBest=isRecord(minified)?minified.best:null;
+        const publishedBest=isRecord(published)?published.best:null;
+        if(!isRecord(minifiedBest)||typeof minifiedBest.cloneSucceeded!=='boolean'||
+           !isRecord(publishedBest)||typeof publishedBest.cloneSucceeded!=='boolean'){
+          unresolved.push(prefix+' is missing comparable minified and published clone results');
+        }else if(publishedBest.cloneSucceeded===true){
+          blockers.push(prefix+' successfully reconstructs the published obfuscated graph');
+        }else if(minifiedBest.cloneSucceeded!==true){
+          unresolved.push(prefix+' does not establish an incremental advantage over minification');
+        }
+      }
+    }else if(required.kind==='four-way'){
+      if(evidence.sourceCommit!==expectedSha){
+        blockers.push(prefix+' is not pinned to the dispatched candidate SHA');
+      }
+      if(evidence.sourceHashesMatch!==true){
+        unresolved.push(prefix+' does not bind the same emitted graph across runtimes');
+      }
+      if(evidence.staticAttackerVerdict==='reconstructed'){
+        blockers.push(prefix+' demonstrates static reconstruction');
+      }else if(evidence.staticAttackerVerdict!=='resisted'){
+        unresolved.push(prefix+' does not establish resistance to the matched static attacker');
+      }
+      if(evidence.candidateChoice==='reject'){
+        blockers.push(prefix+' rejects the candidate against the matched minifier');
+      }else if(evidence.candidateChoice!=='accept'){
+        unresolved.push(prefix+' does not accept the candidate against the matched minifier');
+      }
+      if(evidence.candidateAttackAdvantage==='contradicted'){
+        blockers.push(prefix+' contradicts the claimed attacker advantage');
+      }else if(evidence.candidateAttackAdvantage!=='supported'){
+        unresolved.push(prefix+' has no supported attacker-advantage result');
+      }
+      if(evidence.candidateAuditStatus!=='externally-audited'){
+        unresolved.push(prefix+' has no trusted external attacker-cost audit');
+      }
+      if(evidence.strictComputeBudget==='sample-breached'){
+        blockers.push(prefix+' exceeds the strict matched compute budget');
+      }else if(evidence.strictComputeBudget!=='sample-supported'){
+        unresolved.push(prefix+' has no supported strict compute-budget result');
+      }
+    }else{
+      if(evidence.sourceCommit!==expectedSha){
+        blockers.push(prefix+' is not pinned to the dispatched candidate SHA');
+      }
+      if(evidence.platform!==required.platform){
+        blockers.push(prefix+' claims the wrong platform');
+      }
+      if(evidence.heldoutOutputsMatched!==true||
+         evidence.oneObservedWireBatchPerVariant!==true||
+         !isRecord(evidence.generated)||evidence.generated.cloned!==32||
+         !isRecord(evidence.ordinaryMinified)||evidence.ordinaryMinified.cloned!==32){
+        unresolved.push(prefix+' lacks the matched 32-case generated/minified relay witness');
+      }
+      if(required.kind==='sco-equal-trust-browser'){
+        if(!isRecord(evidence.chromium)||evidence.chromium.executed!==true||
+           evidence.chromium.heldoutCount!==32||
+           evidence.chromium.cookieHttpOnly!==true){
+          unresolved.push(prefix+' lacks the real Chromium HttpOnly-cookie relay witness');
+        }
+      }else if(evidence.chromium!==null){
+        unresolved.push(prefix+' unexpectedly claims a browser witness in the non-browser job');
+      }
+    }
+  }
+
   for(const name of REQUIRED_JOBS){
     const result=suppliedJobs[name];
     if(typeof result==='string')jobResults[name]=result;
@@ -448,6 +572,7 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
 async function main(){
   const expectedSha=process.env.OBFS_ACCEPTANCE_EXPECTED_SHA||'';
   const directory=process.env.OBFS_ACCEPTANCE_EVIDENCE_DIR||'release-evidence';
+  const attackerDirectory=process.env.OBFS_ACCEPTANCE_ATTACKER_EVIDENCE_DIR||'attacker-evidence';
   const outputPath=process.env.OBFS_ACCEPTANCE_DECISION_FILE||
     'acceptance-decision.json';
   const rawJobs=process.env.OBFS_ACCEPTANCE_JOB_RESULTS||'{}';
@@ -490,8 +615,31 @@ async function main(){
         document.platform:'unknown'
     });
   }
+  /** @type {Array<{name:string,sha256:string,document:unknown}>} */
+  const attackerEvidence=[];
+  for(const required of REQUIRED_ATTACKER_ARTIFACTS){
+    const file=path.join(attackerDirectory,...required.name.split('/'));
+    let raw;
+    try{
+      raw=await fs.readFile(file);
+    }catch(error){
+      if(isRecord(error)&&error.code==='ENOENT')continue;
+      throw error;
+    }
+    let document=null;
+    try{
+      document=JSON.parse(raw.toString('utf8'));
+    }catch{
+      // Preserve the malformed artifact hash; the evaluator records it as unresolved.
+    }
+    attackerEvidence.push({
+      name:required.name,
+      sha256:crypto.createHash('sha256').update(raw).digest('hex'),
+      document
+    });
+  }
   const decision=evaluateAcceptance(
-    jobResults,documents,expectedSha,artifactHashes
+    jobResults,documents,expectedSha,artifactHashes,attackerEvidence
   );
   const output=JSON.stringify(decision,null,2)+'\n';
   await fs.writeFile(outputPath,output);
