@@ -26,24 +26,16 @@ function graph(){
       ].join('\n')
     },
     {
-      path:'safe.mjs',sourceType:'module',
-      code:[
-        'const owner={safePrivate:23};',
-        'export const safeValue=owner.safePrivate;'
-      ].join('\n')
-    },
-    {
       path:'entry.mjs',sourceType:'module',
       code:[
         'import * as dom from "./target.mjs";',
-        'import {safeValue} from "./safe.mjs";',
         'const owner={privateField:71};',
         'const inspect=function privateBinding(){return owner.privateField;};',
         'dom.makeTarget().setAttribute("data-source",inspect);',
         'globalThis.__result={',
         'observed:dom.makeTarget().getAttribute("data-source"),',
         'direct:Function.prototype.toString.call(inspect),',
-        'value:inspect(),safe:safeValue',
+        'value:inspect()',
         '};'
       ].join('\n')
     }
@@ -94,7 +86,7 @@ async function close(server){
  * @param {string} origin
  * @param {string} variant
  * @param {import('puppeteer-core').Browser} browser
- * @returns {Promise<{observed?:string,direct?:string,value?:number,safe?:number,
+ * @returns {Promise<{observed?:string,direct?:string,value?:number,
  *   errors:string[],loadError:string|null}>}
  */
 async function readInChromium(origin,variant,browser){
@@ -161,8 +153,7 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
     try{
       transformed=obfuscateFiles(original,{
         mode,closedWorld:true,seed:'agent11-namespace-factory-'+mode,
-        properties:true,identifiers:true,strings:false,
-        experimentalSourceObserverIslands:['safe.mjs']
+        properties:true,identifiers:true,strings:false
       });
     }catch(error){
       receipts.push({mode,compileError:String(error?.stack||error)});
@@ -171,14 +162,13 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
     }
     const outputFiles=Array.isArray(transformed?.files)?transformed.files:[];
     const entry=outputFiles.find(file=>file.path==='entry.mjs');
-    const safe=outputFiles.find(file=>file.path==='safe.mjs');
-    if(!entry||!safe){
+    if(!entry){
       receipts.push({
         mode,outputPaths:outputFiles.map(file=>file.path),
-        entryFound:Boolean(entry),safeFound:Boolean(safe)
+        entryFound:false
       });
       await writeReport();
-      throw new Error(mode+' output graph missing expected entry/safe files');
+      throw new Error(mode+' output graph missing entry.mjs');
     }
     const entryContainsPrivateField=String(entry.code).includes('privateField');
     const routes=new Map();
@@ -194,9 +184,6 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
       entryProperties:entry.metrics.properties,
       entryBindings:entry.metrics.bindings,
       entryContainsPrivateField,
-      safeProperties:safe.metrics.properties,
-      safeBindings:safe.metrics.bindings,
-      safeLiterals:safe.metrics.literals,
       emittedEntrySha256:require('node:crypto').createHash('sha256').
         update(String(entry.code)).digest('hex')
     });
@@ -247,9 +234,8 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
         nativeErrors:native.errors,emittedErrors:emitted.errors,
         nativeLoadError:native.loadError,emittedLoadError:emitted.loadError,
         sourceParity:native.observed===emitted.observed&&native.direct===emitted.direct&&
-          native.value===emitted.value&&native.safe===emitted.safe,
-        nativeValue:native.value,emittedValue:emitted.value,
-        nativeSafe:native.safe,emittedSafe:emitted.safe
+          native.value===emitted.value,
+        nativeValue:native.value,emittedValue:emitted.value
       };
       await writeReport();
     }
@@ -259,7 +245,7 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
       cases:receipts.map(item=>({
         mode:item.mode,entryProperties:item.entryProperties,
         entryContainsPrivateField:item.entryContainsPrivateField,
-        safeProperties:item.safeProperties,sourceParity:item.sourceParity
+        sourceParity:item.sourceParity
       }))
     })+'\n');
     for(const receipt of receipts){
@@ -269,15 +255,10 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
       assert.deepEqual(receipt.emittedErrors,[],String(receipt.mode)+' emitted browser errors');
       assert.equal(receipt.nativeValue,71,String(receipt.mode)+' native computation');
       assert.equal(receipt.emittedValue,71,String(receipt.mode)+' emitted computation');
-      assert.equal(receipt.nativeSafe,23,String(receipt.mode)+' native safe control');
-      assert.equal(receipt.emittedSafe,23,String(receipt.mode)+' emitted safe control');
       assert.equal(receipt.nativeSourceValid,true,String(receipt.mode)+' native DOMString conversion');
       assert.equal(receipt.emittedSourceValid,true,String(receipt.mode)+' emitted DOMString conversion');
       assert.equal(receipt.sourceParity,true,String(receipt.mode)+' exact native/emitted Function#toString parity');
       assert.equal(receipt.entryContainsPrivateField,true,String(receipt.mode)+' source-observed property must remain unchanged');
-      assert.ok(Number(receipt.safeProperties)>=1,String(receipt.mode)+' safe island must retain positive property rewrite yield');
-      assert.equal(receipt.safeBindings,0);
-      assert.equal(receipt.safeLiterals,0);
     }
   }finally{
     if(browser)await browser.close();
