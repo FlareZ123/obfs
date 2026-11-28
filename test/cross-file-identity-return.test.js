@@ -527,3 +527,62 @@ test('URL module identity guard rejects pathname controls and trimmed trailing s
   assert.equal(hasUrlPathnameNormalizationHazard('./folder/state.mjs?query '),false);
   assert.equal(hasUrlPathnameNormalizationHazard('./folder/hello world.mjs'),false);
 });
+
+test('factory proof accepts immutable exported arrow and function-expression factories',async()=>{
+  const main='import {makeState} from "./state.mjs";const value=makeState();'+
+    'console.log(value.secretField);';
+  const factories=[
+    'export const makeState=()=>({secretField:17});',
+    'export const makeState=function makeState(){return {secretField:17};};'
+  ];
+  for(const factory of factories)
+    for(const mode of ['coo','sno','sco'])
+      await checkFactory(factory,main,1,mode);
+});
+
+test('factory proof refuses unsupported declarations and indirect call forms',async()=>{
+  const cases=[
+    {
+      factory:'export async function makeState(){return {secretField:17};}',
+      main:'import {makeState} from "./state.mjs";const value=await makeState();console.log(value.secretField);'
+    },
+    {
+      factory:'export function* makeState(){yield {secretField:17};}',
+      main:'import {makeState} from "./state.mjs";const value=makeState().next().value;console.log(value.secretField);'
+    },
+    {
+      factory:'export function makeState(arg){return {secretField:17};}',
+      main:'import {makeState} from "./state.mjs";const value=makeState(1);console.log(value.secretField);'
+    },
+    {
+      factory:'export default function makeState(){return {secretField:17};}',
+      main:'import makeState from "./state.mjs";const value=makeState();console.log(value.secretField);'
+    },
+    {
+      factory:'export function makeState(){return {["secretField"]:17};}',
+      main:'import {makeState} from "./state.mjs";const value=makeState();console.log(value.secretField);'
+    },
+    {
+      factory:'export function makeState(){return {get secretField(){return 17;}};}',
+      main:'import {makeState} from "./state.mjs";const value=makeState();console.log(value.secretField);'
+    },
+    {
+      factory:'export function makeState(){return {secretField:17};}',
+      main:'import {makeState} from "./state.mjs";const alias=makeState;const value=alias();console.log(value.secretField);'
+    },
+    {
+      factory:'export function makeState(){return {secretField:17};}',
+      main:'import {makeState} from "./state.mjs";const value=makeState?.();console.log(value.secretField);'
+    },
+    {
+      factory:'export function makeState(){return {secretField:17};}',
+      main:'import {makeState} from "./state.mjs";const value=makeState.call(null);console.log(value.secretField);'
+    },
+    {
+      factory:'export function makeState(){return {secretField:17};}',
+      main:'import {makeState} from "./state.mjs";const value=Reflect.apply(makeState,null,[]);console.log(value.secretField);'
+    }
+  ];
+  for(const item of cases)
+    await checkFactory(item.factory,item.main,0,'coo');
+});
