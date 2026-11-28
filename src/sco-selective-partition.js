@@ -1017,6 +1017,32 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
   const primitiveAliases=new Set();
   /** Exact primitive kinds for uniquely bound const aliases. */
   const primitiveAliasKinds=new Map();
+  // These names are inherited by ordinary objects or primitive wrappers in
+  // standard realms. A call/new result with no local return proof may be a
+  // primitive, so these reads cannot be assumed to resolve to an own field.
+  const realmPrototypeMethods=new Set([
+    'constructor','__proto__','toString','toLocaleString','valueOf',
+    'hasOwnProperty','isPrototypeOf','propertyIsEnumerable',
+    '__defineGetter__','__defineSetter__','__lookupGetter__','__lookupSetter__',
+    'at','charAt','charCodeAt','codePointAt','concat','endsWith','includes',
+    'indexOf','lastIndexOf','localeCompare','match','matchAll','normalize',
+    'padEnd','padStart','repeat','replace','replaceAll','search','slice',
+    'split','startsWith','substring','substr','toLowerCase','toLocaleLowerCase',
+    'toUpperCase','toLocaleUpperCase','trim','trimEnd','trimStart',
+    'isWellFormed','toWellFormed','toFixed','toExponential','toPrecision',
+    'getDate','getDay','getFullYear','getHours','getMilliseconds','getMinutes',
+    'getMonth','getSeconds','getTime','getTimezoneOffset','getUTCDate',
+    'getUTCDay','getUTCFullYear','getUTCHours','getUTCMilliseconds',
+    'getUTCMinutes','getUTCMonth','getUTCSeconds','setDate','setFullYear',
+    'setHours','setMilliseconds','setMinutes','setMonth','setSeconds','setTime',
+    'setUTCDate','setUTCFullYear','setUTCHours','setUTCMilliseconds',
+    'setUTCMinutes','setUTCMonth','setUTCSeconds','toDateString','toISOString',
+    'toJSON','toLocaleDateString','toLocaleTimeString','toTimeString',
+    'toUTCString','exec','test','compile','add','clear','delete','entries',
+    'forEach','get','has','keys','set','values','then','catch','finally',
+    'find','findIndex','filter','flat','flatMap','map','pop','push','reduce',
+    'reduceRight','reverse','shift','sort','splice','unshift','join'
+  ]);
   /** @param {import('./ast').AstNode} member @returns {string|null} */
   function primitivePropertyKey(member){
     const key=keyName(member);
@@ -1584,7 +1610,7 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
       // realm-local prototype. Local synchronous helpers are admitted only
       // when their complete return set proves a primitive value.
       if((node.object.type==='CallExpression'||node.object.type==='NewExpression')&&
-         primitiveReceiver===null){
+         primitiveReceiver===null&&realmPrototypeMethods.has(key??'')){
         prototypeTouched=true;
       }
       const dateReceiver=(node.object.type==='NewExpression'&&isDateConstructor(node.object.callee)||
