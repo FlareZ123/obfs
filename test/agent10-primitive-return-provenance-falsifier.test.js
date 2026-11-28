@@ -20,7 +20,7 @@ function partitionDirect(body,helper='function identity(value) { return value; }
   return partitionScoSelectedAsyncExports(
     { path: 'mixed.mjs', code },
     {
-      seed: 17,
+      seed: 'agent33-primitive-return-provenance',
       privateNames: ['protectedOp'],
       privateModuleImports: [],
     },
