@@ -12,6 +12,15 @@ const {
 
 const candidateSha='a'.repeat(40);
 
+/**
+ * @param {string} platform
+ * @returns {string}
+ */
+function artifactFileName(platform){
+  return platform==='linux'?'release-evidence-Linux.json':
+    'release-evidence-Windows.json';
+}
+
 /** @returns {Record<string,string>} */
 function successfulJobs(){
   return Object.fromEntries(REQUIRED_JOBS.map(name=>[name,'success']));
@@ -23,7 +32,7 @@ function successfulJobs(){
  */
 function artifactHashesFor(documents){
   return documents.map((document,index)=>({
-    name:'release-evidence-'+document.platform+'.json',
+    name:artifactFileName(document.platform),
     sha256:String(index+1).repeat(64),
     platform:document.platform
   }));
@@ -53,7 +62,7 @@ async function runCli(documents,options={}){
     await fs.mkdir(evidenceDirectory);
     for(const document of documents){
       await fs.writeFile(
-        path.join(evidenceDirectory,'release-evidence-'+document.platform+'.json'),
+        path.join(evidenceDirectory,artifactFileName(document.platform)),
         JSON.stringify(document)
       );
     }
@@ -335,4 +344,54 @@ test('security axes marked not measured prevent a GO receipt',()=>{
   ]);
   assert.equal(decision.verdict,'RESEARCH-INCONCLUSIVE');
   assert.ok(decision.unresolved.some(value=>value.includes('not-measured')));
+});
+
+test('missing security-axis categories cannot pass',()=>{
+  const linux=passingDocument('linux');
+  delete linux.summary.securityAxes.dynamicInstrumentation;
+  const decision=decide([linux,passingDocument('win32')]);
+  assert.equal(decision.verdict,'RESEARCH-INCONCLUSIVE');
+  assert.ok(decision.unresolved.some(value=>value.includes(
+    'missing security axis dynamicInstrumentation')));
+});
+
+test('missing per-mode security-axis evidence cannot pass',()=>{
+  const linux=passingDocument('linux');
+  delete linux.summary.securityAxes.staticReconstruction.coo;
+  const decision=decide([linux,passingDocument('win32')]);
+  assert.equal(decision.verdict,'RESEARCH-INCONCLUSIVE');
+  assert.ok(decision.unresolved.some(value=>value.includes(
+    'security axis staticReconstruction is missing coo')));
+});
+
+test('not-applicable cannot replace a required resistance measurement',()=>{
+  const linux=passingDocument('linux');
+  linux.summary.securityAxes.staticReconstruction.coo='not-applicable';
+  const decision=decide([linux,passingDocument('win32')]);
+  assert.equal(decision.verdict,'RESEARCH-INCONCLUSIVE');
+  assert.ok(decision.unresolved.some(value=>value.includes(
+    'not applicable where a result is required')));
+});
+
+test('attacked-mode inventory must agree with per-mode attack evidence',()=>{
+  const linux=passingDocument('linux');
+  linux.summary.attackedModes=[];
+  const decision=decide([linux,passingDocument('win32')]);
+  assert.equal(decision.verdict,'RESEARCH-INCONCLUSIVE');
+  assert.ok(decision.unresolved.some(value=>value.includes(
+    'attacked-mode inventory disagrees')));
+});
+
+test('unexpected artifact filenames cannot substitute for platform receipts',()=>{
+  const documents=[passingDocument('linux'),passingDocument('win32')];
+  const hashes=artifactHashesFor(documents);
+  hashes[0].name='untrusted-linux.json';
+  const decision=evaluateAcceptance(
+    successfulJobs(),documents,candidateSha,hashes
+  );
+  assert.equal(decision.verdict,'RESEARCH-INCONCLUSIVE');
+  assert.ok(decision.unresolved.some(value=>value.includes(
+    'Unexpected evidence artifact filename')));
+  assert.ok(decision.unresolved.some(value=>value.includes(
+    'Missing required evidence artifact release-evidence-Linux.json')));
 });
