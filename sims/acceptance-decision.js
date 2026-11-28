@@ -197,7 +197,8 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
     if(!Array.isArray(summary.attackedModes)){
       unresolved.push(prefix+' is missing the attacked-mode inventory');
     }else{
-      const disallowed=summary.attackedModes.filter((mode)=>mode!=='sco');
+      const attackedModes=/** @type {unknown[]} */ (summary.attackedModes);
+      const disallowed=attackedModes.filter(mode=>mode!=='sco');
       if(disallowed.length!==0){
         blockers.push(prefix+' reports non-relay attacks in modes: '+
           disallowed.map(String).join(', '));
