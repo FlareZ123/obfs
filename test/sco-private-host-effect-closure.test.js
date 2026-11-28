@@ -102,8 +102,6 @@ test('Private source audit refuses locale, timezone, entropy and clock effects a
 
 test('Private static graph admits explicitly UTC and deterministic computation controls',()=>{
   const safe=[
-    'return new Date(0).getUTCFullYear();',
-    "return new Date('2020-01-01T00:00:00.000Z').toISOString();",
     'return Math.imul(7,9);',
     'return "abc".length+"abc"[0].length;',
     'return 41+1;'
@@ -163,6 +161,18 @@ test('Private SCO preserves proven own string length and in-range index reads',(
       assert.doesNotThrow(()=>partitionSelectedGraph(body,transitive),
         body+' / selected graph / transitive='+transitive);
     }
+  }
+});
+
+
+test('Private SCO refuses inherited Date prototype calls even with fixed UTC inputs',()=>{
+  const inherited=[
+    'return new Date(0).getUTCFullYear();',
+    "return new Date('2020-01-01T00:00:00.000Z').toISOString();",
+    'const date=new Date(0);return date.getTime();'
+  ];
+  for(const body of inherited){
+    assert.throws(()=>partitionGraph(body),/realm-local prototype/u,body);
   }
 });
 

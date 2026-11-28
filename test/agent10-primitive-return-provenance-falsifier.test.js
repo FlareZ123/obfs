@@ -9,9 +9,9 @@ const { partitionScoSelectedAsyncExports } = require('../src/sco-selective-parti
  * @param {string} body
  * @returns {ReturnType<typeof partitionScoSelectedAsyncExports>}
  */
-function partitionDirect(body) {
+function partitionDirect(body,helper='function identity(value) { return value; }') {
   const code = [
-    'function identity(value) { return value; }',
+    helper,
     `export async function protectedOp() { ${body} }`,
     'export function visible() { return 1; }',
   ].join('\n');
@@ -60,4 +60,42 @@ test('SCO refuses primitive prototype reads flowing through a local identity hel
     () => partitionDirect("const text = 'abc'; return identity(text).toString();"),
     /realm-local prototype/u,
   );
+});
+
+test('SCO propagates primitive returns through local function declarations, expressions and arrows',()=>{
+  const cases=[
+    {
+      helper:'function identity(value) { return value; }',
+      body:"const text='abc'; return identity(text).toString();"
+    },
+    {
+      helper:'const identity = function(value) { return value; };',
+      body:"const text='abc'; return identity(text).toString();"
+    },
+    {
+      helper:'const identity = value => value;',
+      body:"const text='abc'; return identity(text).toString();"
+    },
+    {
+      helper:'function identity(value) { if(value) return value; return \'fallback\'; }',
+      body:"const text='abc'; return identity(text).toString();"
+    },
+    {
+      helper:'function identity(value) { return value; }',
+      body:"const text='abc'; const alias=identity(text); return alias.toString();"
+    }
+  ];
+  for(const item of cases){
+    assert.throws(()=>partitionDirect(item.body,item.helper),/realm-local prototype/u,
+      item.helper+' / '+item.body);
+  }
+});
+
+test('SCO preserves proven own string reads through local primitive-return helpers',()=>{
+  assert.doesNotThrow(()=>partitionDirect("const text='abc'; return identity(text).length;"));
+  assert.doesNotThrow(()=>partitionDirect("const text='abc'; return identity(text);"));
+});
+
+test('SCO refuses member reads from unknown call results',()=>{
+  assert.throws(()=>partitionDirect("return unknown('abc').toString();"),/realm-local prototype/u);
 });

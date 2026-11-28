@@ -523,9 +523,11 @@ function isServerEnvironmentRead(expression){
  *
  * @param {import('./ast').AstNode} body
  * @param {boolean} [checkHostConfiguration] Only relocated private code inherits a new host configuration.
+ * @param {Map<string,import('./ast').AstNode>|null} [moduleFunctions] Unambiguous module-local function declarations.
+ * @param {Set<string>|null} [formalNames] Names shadowing module bindings in the analyzed function.
  * @returns {'prototype'|'RegExp match'|'intrinsic state'|'error stack'|'configuration'|'entropy'|'clock'|null}
  */
-function realmStateObservation(body,checkHostConfiguration=false){
+function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions=null,formalNames=null){
   const intrinsicNames=new Set(['Object','Array','Function','String','Number',
     'Boolean','Symbol','BigInt','RegExp','Date','Map','Set','WeakMap','WeakSet',
     'Promise','Error','AggregateError','EvalError','RangeError','ReferenceError',
@@ -1013,6 +1015,8 @@ function realmStateObservation(body,checkHostConfiguration=false){
   });
   /** @type {Set<string>} */
   const primitiveAliases=new Set();
+  /** Exact primitive kinds for uniquely bound const aliases. */
+  const primitiveAliasKinds=new Map();
   /** @param {import('./ast').AstNode} member @returns {string|null} */
   function primitivePropertyKey(member){
     const key=keyName(member);
@@ -1037,12 +1041,169 @@ function realmStateObservation(body,checkHostConfiguration=false){
     const index=Number(property);
     return Number.isSafeInteger(index)&&index<value.length;
   }
+  // Only direct local declarations with one unambiguous binding can prove
+  // a call result. Module-level definitions are supplied by the caller after
+  // checking the complete module binding inventory.
+  const primitiveFunctions=new Map();
+  const ambiguousPrimitiveFunctions=new Set();
+  const primitiveFunctionBindings=new Map();
+  const bodyBindings=collectBindings(body);
+  const parameterNames=formalNames??new Set();
+  /** @param {string} name @param {import('./ast').AstNode} fn @param {import('./ast').AstNode} binding */
+  function addPrimitiveFunction(name,fn,binding){
+    if(primitiveFunctions.has(name)){
+      ambiguousPrimitiveFunctions.add(name);
+      primitiveFunctions.delete(name);
+      primitiveFunctionBindings.delete(name);
+      return;
+    }
+    if(bodyBindings.get(name)!==1||parameterNames.has(name)){
+      ambiguousPrimitiveFunctions.add(name);
+      return;
+    }
+    primitiveFunctions.set(name,fn);
+    primitiveFunctionBindings.set(name,binding);
+  }
+  const rootStatements=body.type==='Program'||body.type==='BlockStatement'?
+    body.body:[];
+  for(const statement of rootStatements){
+    const declaration=statement.type==='ExportNamedDeclaration'&&statement.declaration?
+      statement.declaration:statement;
+    if(declaration.type==='FunctionDeclaration'&&declaration.id?.type==='Identifier'){
+      addPrimitiveFunction(declaration.id.name,declaration,declaration.id);
+    }else if(declaration.type==='VariableDeclaration'&&declaration.kind==='const'){
+      for(const item of declaration.declarations){
+        if(item.id.type==='Identifier'&&item.init&&
+           ['FunctionExpression','ArrowFunctionExpression'].includes(item.init.type)){
+          addPrimitiveFunction(item.id.name,item.init,item.id);
+        }
+      }
+    }
+  }
+  if(moduleFunctions){
+    for(const [name,fn] of moduleFunctions){
+      if(primitiveFunctions.has(name)||ambiguousPrimitiveFunctions.has(name)||
+         bodyBindings.has(name)||parameterNames.has(name))continue;
+      primitiveFunctions.set(name,fn);
+    }
+  }
+  // A function binding used as a value can escape to a caller that mutates
+  // its own realm-specific properties. Only direct calls retain this narrow
+  // return-provenance proof.
+  for(const [name,binding] of primitiveFunctionBindings){
+    let escaped=false;
+    walk(body,(node,parent,key)=>{
+      if(node.type!=='Identifier'||node.name!==name||node===binding)return;
+      if(parent?.type==='CallExpression'&&parent.callee===node&&!parent.optional)return;
+      if(isStaticKey(parent,key))return;
+      escaped=true;
+    });
+    if(escaped)ambiguousPrimitiveFunctions.add(name);
+  }
+  if(moduleFunctions){
+    for(const name of moduleFunctions.keys()){
+      if(!primitiveFunctions.has(name))continue;
+      let escaped=false;
+      walk(body,(node,parent,key)=>{
+        if(node.type!=='Identifier'||node.name!==name)return;
+        if(parent?.type==='CallExpression'&&parent.callee===node&&!parent.optional)return;
+        if(isStaticKey(parent,key))return;
+        escaped=true;
+      });
+      if(escaped)ambiguousPrimitiveFunctions.add(name);
+    }
+  }
+  /** @param {import('./ast').AstNode} target @param {Set<string>} names @returns {boolean} */
+  function writesPrimitiveParameter(target,names){
+    if(!target)return false;
+    if(target.type==='Identifier')return names.has(target.name);
+    if(target.type==='MemberExpression')return target.object.type==='Identifier'&&
+      names.has(target.object.name);
+    if(target.type==='RestElement')return writesPrimitiveParameter(target.argument,names);
+    if(target.type==='AssignmentPattern')return writesPrimitiveParameter(target.left,names);
+    if(target.type==='ArrayPattern')return target.elements.some(
+      (/** @type {import('./ast').AstNode|null} */ item)=>writesPrimitiveParameter(item,names));
+    if(target.type==='ObjectPattern')return target.properties.some(
+      (/** @type {import('./ast').AstNode} */ property)=>
+        writesPrimitiveParameter(property.type==='RestElement'?property.argument:property.value,names));
+    return false;
+  }
+  /**
+   * Prove a primitive return only when every syntactically reachable return
+   * in a unique, synchronous local helper is primitive for this call's
+   * arguments. Unknown calls, async/generator functions, spreads, defaults,
+   * parameter writes and dynamic scope deliberately fail closed.
+   * @param {string} name
+   * @param {import('./ast').AstNode} call
+   * @param {import('./ast').AstNode} fn
+   * @param {number} depth
+   * @param {Map<string,string|null>|null} aliases
+   * @param {Set<string>} resolving
+   * @returns {'string'|'number'|'boolean'|'bigint'|'symbol'|'nullish'|'primitive'|null}
+   */
+  function primitiveFunctionReturnKind(name,call,fn,depth,aliases,resolving){
+    if(depth>24||resolving.has(name)||fn.async||fn.generator||
+       call.optional||fn.params.some(
+         (/** @type {import('./ast').AstNode} */ parameter)=>parameter.type!=='Identifier')||
+       call.arguments.some(
+         (/** @type {import('./ast').AstNode} */ argument)=>argument.type==='SpreadElement')){
+      return null;
+    }
+    /** @type {Map<string,string|null>} */
+    const parameterKinds=new Map();
+    const parameterNames=new Set();
+    for(let i=0;i<fn.params.length;i++){
+      const parameter=fn.params[i];
+      parameterNames.add(parameter.name);
+      parameterKinds.set(parameter.name,i<call.arguments.length?
+        primitiveKind(call.arguments[i],depth+1,aliases,resolving):'nullish');
+    }
+    /** @type {(import('./ast').AstNode|null)[]} */
+    const returns=[];
+    let unsafe=false;
+    if(fn.body.type==='BlockStatement'){
+      walk(fn.body,(node,parent,key,ancestors)=>{
+        if(node.type==='ReturnStatement'&&!ancestors.some(
+          (/** @type {import('./ast').AstNode} */ ancestor)=>
+            ['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(ancestor.type))){
+          returns.push(node.argument??null);
+        }
+        if(node.type==='AssignmentExpression'&&
+           writesPrimitiveParameter(node.left,parameterNames))unsafe=true;
+        if(node.type==='UpdateExpression'&&
+           writesPrimitiveParameter(node.argument,parameterNames))unsafe=true;
+        if((node.type==='ForInStatement'||node.type==='ForOfStatement')&&
+           writesPrimitiveParameter(node.left,parameterNames))unsafe=true;
+        if(node.type==='WithStatement'||
+           node.type==='CallExpression'&&node.callee.type==='Identifier'&&node.callee.name==='eval'||
+           node.type==='NewExpression'&&node.callee.type==='Identifier'&&node.callee.name==='Function'){
+          unsafe=true;
+        }
+      });
+    }else{
+      returns.push(fn.body);
+    }
+    if(unsafe)return null;
+    if(!returns.length)return 'nullish';
+    const nestedResolving=new Set(resolving);
+    nestedResolving.add(name);
+    let result=null;
+    for(const expression of returns){
+      const kind=expression?
+        primitiveKind(expression,depth+1,parameterKinds,nestedResolving):'nullish';
+      if(!kind)return null;
+      result=result===null?kind:result===kind?result:'primitive';
+    }
+    return result;
+  }
   /**
    * @param {import('./ast').AstNode} expression
    * @param {number} [depth]
+   * @param {Map<string,string|null>|null} [aliases]
+   * @param {Set<string>} [resolving]
    * @returns {'string'|'number'|'boolean'|'bigint'|'symbol'|'nullish'|'primitive'|null}
    */
-  function primitiveKind(expression,depth=0){
+  function primitiveKind(expression,depth=0,aliases=null,resolving=new Set()){
     if(depth>24)return 'primitive';
     switch(expression.type){
       case 'Literal': {
@@ -1056,6 +1217,8 @@ function realmStateObservation(body,checkHostConfiguration=false){
         return 'string';
       case 'Identifier':
         if(expression.name==='undefined')return 'nullish';
+        if(aliases?.has(expression.name))return aliases.get(expression.name);
+        if(primitiveAliasKinds.has(expression.name))return primitiveAliasKinds.get(expression.name);
         return primitiveAliases.has(expression.name)?'primitive':null;
       case 'MemberExpression': {
         if(expression.object.type==='Identifier'&&functionNames.has(expression.object.name)){
@@ -1064,7 +1227,7 @@ function realmStateObservation(body,checkHostConfiguration=false){
           if(property==='length')return 'number';
         }
         if(isImmutableNumericMember(expression))return 'number';
-        const receiver=primitiveKind(expression.object,depth+1);
+        const receiver=primitiveKind(expression.object,depth+1,aliases,resolving);
         const property=primitivePropertyKey(expression);
         if(receiver==='string'&&property==='length')return 'number';
         if(receiver==='string'&&isOwnStringIndex(expression.object,property))return 'string';
@@ -1076,7 +1239,7 @@ function realmStateObservation(body,checkHostConfiguration=false){
         if(expression.operator==='void')return 'nullish';
         if(expression.operator==='+')return 'number';
         if(expression.operator==='-'||expression.operator==='~'){
-          const argument=primitiveKind(expression.argument,depth+1);
+          const argument=primitiveKind(expression.argument,depth+1,aliases,resolving);
           if(argument==='bigint')return 'bigint';
           return argument?'number':null;
         }
@@ -1085,8 +1248,8 @@ function realmStateObservation(body,checkHostConfiguration=false){
         if(['==','===','!=','!==','<','<=','>','>=','in','instanceof'].includes(expression.operator)){
           return 'boolean';
         }
-        const left=primitiveKind(expression.left,depth+1);
-        const right=primitiveKind(expression.right,depth+1);
+        const left=primitiveKind(expression.left,depth+1,aliases,resolving);
+        const right=primitiveKind(expression.right,depth+1,aliases,resolving);
         if(expression.operator==='+'&&(left==='string'||right==='string'))return 'string';
         if(left==='number'&&right==='number')return 'number';
         if(left==='bigint'&&right==='bigint')return 'bigint';
@@ -1096,23 +1259,23 @@ function realmStateObservation(body,checkHostConfiguration=false){
       case 'LogicalExpression':
       case 'ConditionalExpression': {
         const left=primitiveKind(expression.type==='LogicalExpression'?
-          expression.left:expression.consequent,depth+1);
+          expression.left:expression.consequent,depth+1,aliases,resolving);
         const right=primitiveKind(expression.type==='LogicalExpression'?
-          expression.right:expression.alternate,depth+1);
+          expression.right:expression.alternate,depth+1,aliases,resolving);
         if(!left||!right)return null;
         return left===right?left:'primitive';
       }
       case 'SequenceExpression':
         return expression.expressions.length?
-          primitiveKind(expression.expressions[expression.expressions.length-1],depth+1):null;
+          primitiveKind(expression.expressions[expression.expressions.length-1],depth+1,aliases,resolving):null;
       case 'ChainExpression':
-        return primitiveKind(expression.expression,depth+1);
+        return primitiveKind(expression.expression,depth+1,aliases,resolving);
       case 'AssignmentExpression':
-        return primitiveKind(expression.right,depth+1);
+        return primitiveKind(expression.right,depth+1,aliases,resolving);
       case 'AwaitExpression':
-        return primitiveKind(expression.argument,depth+1);
+        return primitiveKind(expression.argument,depth+1,aliases,resolving);
       case 'UpdateExpression':
-        return primitiveKind(expression.argument,depth+1)==='bigint'?'bigint':'number';
+        return primitiveKind(expression.argument,depth+1,aliases,resolving)==='bigint'?'bigint':'number';
       case 'CallExpression':
       case 'NewExpression': {
         const callee=expression.callee;
@@ -1122,6 +1285,11 @@ function realmStateObservation(body,checkHostConfiguration=false){
         if(callee.type==='MemberExpression'&&callee.object.type==='Identifier'&&
            intrinsicKinds.get(callee.object.name)==='String'&&
            ['fromCharCode','fromCodePoint'].includes(keyName(callee)??''))return 'primitive';
+        if(expression.type==='CallExpression'&&callee.type==='Identifier'&&
+           primitiveFunctions.has(callee.name)&&!ambiguousPrimitiveFunctions.has(callee.name)){
+          return primitiveFunctionReturnKind(callee.name,expression,
+            primitiveFunctions.get(callee.name),depth,aliases,resolving);
+        }
         return null;
       }
       default:
@@ -1157,8 +1325,14 @@ function realmStateObservation(body,checkHostConfiguration=false){
       const initial=node.type==='VariableDeclarator'?node.init:
         node.type==='AssignmentExpression'?node.right:null;
       if(binding?.type!=='Identifier'||!initial||primitiveAliases.has(binding.name))return;
-      if(primitiveKind(initial)){
+      const kind=primitiveKind(initial);
+      if(kind){
         primitiveAliases.add(binding.name);
+        if(node.type==='VariableDeclarator'&&parent?.type==='VariableDeclaration'&&
+           parent.kind==='const'&&bodyBindings.get(binding.name)===1&&
+           !primitiveAliasKinds.has(binding.name)){
+          primitiveAliasKinds.set(binding.name,kind);
+        }
         primitiveAliasesChanged=true;
       }
     });
@@ -1406,6 +1580,16 @@ function realmStateObservation(body,checkHostConfiguration=false){
     if(node.type==='MemberExpression'){
       const key=keyName(node);
       const primitiveReceiver=primitiveKind(node.object);
+      // A member read on an unproved call/new result may dispatch through a
+      // realm-local prototype. Local synchronous helpers are admitted only
+      // when their complete return set proves a primitive value.
+      if((node.object.type==='CallExpression'||node.object.type==='NewExpression')&&
+         primitiveReceiver===null){
+        prototypeTouched=true;
+      }
+      const dateReceiver=(node.object.type==='NewExpression'&&isDateConstructor(node.object.callee)||
+        node.object.type==='Identifier'&&dateInstances.has(node.object.name));
+      if(dateReceiver&&utcDateMethods.has(key??''))prototypeTouched=true;
       const ownStringLength=primitiveReceiver==='string'&&key==='length';
       const ownStringIndex=primitiveReceiver==='string'&&
         isOwnStringIndex(node.object,primitivePropertyKey(node));
@@ -1468,11 +1652,12 @@ function realmStateObservation(body,checkHostConfiguration=false){
        ['assign','freeze','seal','preventExtensions'].includes(keyName(node.callee)??'')&&
        isIntrinsic(node.arguments[0]))intrinsicTouched=true;
   });
-  return prototypeTouched?'prototype':regexpTouched?'RegExp match':
+  return regexpTouched?'RegExp match':
     intrinsicTouched?'intrinsic state':stackTouched?'error stack':
     checkHostConfiguration&&entropyTouched?'entropy':
     checkHostConfiguration&&clockTouched?'clock':
-    checkHostConfiguration&&configurationTouched?'configuration':null;
+    checkHostConfiguration&&configurationTouched?'configuration':
+    prototypeTouched?'prototype':null;
 }
 
 /**
@@ -2356,6 +2541,24 @@ function partitionScoSelectedAsyncExports(file,options) {
   // a shadowed formal or nested declaration cannot inherit their provenance.
   const explicitServerHostNames=new Set([...serverConstants].filter(name=>
     allPrivateBindings.get(name)===1));
+  /** @type {Map<string,import('./ast').AstNode>} */
+  const moduleFunctionDefinitions=new Map();
+  for(const statement of ast.body){
+    const declaration=statement.type==='ExportNamedDeclaration'&&statement.declaration?
+      statement.declaration:statement;
+    if(declaration.type==='FunctionDeclaration'&&declaration.id?.type==='Identifier'&&
+       allPrivateBindings.get(declaration.id.name)===1){
+      moduleFunctionDefinitions.set(declaration.id.name,declaration);
+    }else if(declaration.type==='VariableDeclaration'&&declaration.kind==='const'){
+      for(const item of declaration.declarations){
+        if(item.id.type==='Identifier'&&item.init&&
+           ['FunctionExpression','ArrowFunctionExpression'].includes(item.init.type)&&
+           allPrivateBindings.get(item.id.name)===1){
+          moduleFunctionDefinitions.set(item.id.name,item.init);
+        }
+      }
+    }
+  }
   for(const body of privateBodies){
     // The selected function and helpers execute in a different ESM module
     // on a trusted Node server. Module metadata and dynamic import therefore
@@ -2390,7 +2593,7 @@ function partitionScoSelectedAsyncExports(file,options) {
     if(usesUnprovedRelocatedTextDecoder(body)){
       throw new TypeError('Private SCO export or helper uses unproved cross-realm text decoding');
     }
-    const realmEffect=realmStateObservation(body,true);
+    const realmEffect=realmStateObservation(body,true,moduleFunctionDefinitions,privateFormals.get(body));
     if(realmEffect) {
       throw new TypeError('Selective SCO cannot partition realm-local '+realmEffect+' access');
     }
