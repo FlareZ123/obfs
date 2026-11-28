@@ -1,4 +1,4 @@
-# SNO resident raw CPU budget evidence and acceptance-gate extension (2026-11-28)
+# SCO/SNO raw CPU budget evidence and acceptance-gate extension (2026-11-28)
 
 ## Scope
 
@@ -39,6 +39,33 @@ Aggregate strict CPU breaches were:
 - Linux compact: 2 (both in the 400,000,000-repetition row)
 - Windows compact: 11 (all in the 400,000,000-repetition row)
 
+## SCO batch CPU results
+
+A second focused run completed successfully on both platforms:
+
+- Workflow run: `46198161201` (`manual-sco-batch-cpu.yml`)
+- Candidate source commit: `52df5f6b31a77fb6879e85de6d322b6e6c426916`
+- Runtime: Node `v22.23.4`
+- Artifact IDs: Linux `15284407930`; Windows `15283614796`
+- Each artifact contains resident, 51-pair stability, and fresh-client JSON reports.
+
+| Platform | Variant | Iterations per call | Strict CPU pairs over 2.5x | Upper bound | Paired-bound decision |
+|---|---|---:|---:|---:|---|
+| Linux | Resident | 1 | 13/13 | 3.800x | exceeded |
+| Linux | Resident | 1,000 | 0/13 | 1.331x | supported |
+| Linux | Stability | 1,000 | 0/51 | 1.264x | supported |
+| Linux | Fresh client | 1 | 13/13 | 4.373x | exceeded |
+| Linux | Fresh client | 1,000 | 0/13 | 1.381x | supported |
+| Windows | Resident | 1 | 7/13, 5 unresolved zero pairs | unresolved | no valid paired bound |
+| Windows | Resident | 1,000 | 2/13 | 1.872x | supported |
+| Windows | Stability | 1,000 | 1/51 | 1.773x | supported |
+| Windows | Fresh client | 1 | 7/13, 2 unresolved zero pairs | unresolved | no valid paired bound |
+| Windows | Fresh client | 1,000 | 1/13 | 2.009x | supported |
+
+The SCO rows preserve the intended initialization boundaries: resident/stability rows exclude server initialization, while fresh-client rows include client initialization. The one-iteration resident row exceeds the strict compute limit even with server initialization excluded. Fresh-client one-iteration overhead is also over budget on Linux and has over-budget plus unresolved pairs on Windows. Higher-work rows have supported median bounds, but isolated strict CPU breaches remain on Windows; the 51-pair stability row has one such breach.
+
+The SCO and SNO focused runs were produced from different candidate commits (`52df5f6...` and `6f35be5...` respectively). Their raw measurements are useful independent diagnostics, but they are not one same-SHA acceptance packet. The full acceptance workflow must regenerate all artifacts against one exact candidate commit.
+
 ## Interpretation
 
 1. The non-compact SNO selected-leaf path materially exceeds the 2.5x compute budget on both operating systems. The 95% upper median bounds are approximately 20.9x–38.8x.
@@ -58,12 +85,12 @@ Focused validation:
 - SNO resident workflow succeeded on Linux and Windows and uploaded both artifacts.
 - The acceptance-decision tests and strict external JSDoc validation passed in the later manual minified-control run.
 - The equal-trust SCO workflow also succeeded on both platforms.
-- The separate SCO batch CPU workflow was still running at the time of this report.
+- The SCO batch CPU workflow also succeeded on Linux and Windows and uploaded both raw artifact bundles.
 - The full release-evidence workflow was not run; this report does not claim a GO decision.
 
 ## Limitations and next steps
 
 - Re-run the SNO workflow on the final acceptance-branch commit before using its receipts in a release decision; the recorded `sourceCommit` above is `6f35be5...`, and the gate intentionally rejects evidence from a different candidate SHA.
-- Finish and inspect the six SCO batch receipts (resident, stability and fresh-client on Linux and Windows).
+- Regenerate the complete SCO and SNO artifact set against one exact final candidate SHA; the two focused runs above intentionally cannot be combined because their source commits differ.
 - Run the complete release-evidence workflow only after the focused producers and parser are stable. Preserve the current NO-GO posture until the complete gate evaluates the exact same candidate SHA.
 - Investigate and optimize the selected-leaf SNO path; do not weaken the 2.5x threshold to make this profile pass.
