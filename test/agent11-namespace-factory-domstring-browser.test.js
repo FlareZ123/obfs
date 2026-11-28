@@ -1,0 +1,262 @@
+'use strict';
+
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const http=require('node:http');
+const {once}=require('node:events');
+const {spawnSync}=require('node:child_process');
+const path=require('node:path');
+const {test}=require('node:test');
+const puppeteer=require('puppeteer-core');
+const {obfuscateFiles,hasImportedDomStringSourceSink}=require('../src/core');
+
+const BASE_SOURCE_SHA='8d0938eeeaf90ed8c05b0842270ac474f9fcd2f4';
+const MODES=/** @type {const} */(['coo','sco','sno']);
+
+/** @typedef {import('../src/core').SourceFile} SourceFile */
+
+/** @returns {SourceFile[]} */
+function graph(){
+  return [
+    {
+      path:'target.mjs',sourceType:'module',
+      code:[
+        'const target=document.createElement("div");',
+        'export function makeTarget(){return target;}'
+      ].join('\n')
+    },
+    {
+      path:'safe.mjs',sourceType:'module',
+      code:[
+        'const owner={safePrivate:23};',
+        'export function safe(){return owner.safePrivate;}'
+      ].join('\n')
+    },
+    {
+      path:'entry.mjs',sourceType:'module',
+      code:[
+        'import * as dom from "./target.mjs";',
+        'import {safe} from "./safe.mjs";',
+        'const owner={privateField:71};',
+        'const inspect=function privateBinding(){return owner.privateField;};',
+        'dom.makeTarget().setAttribute("data-source",inspect);',
+        'globalThis.__result={',
+        'observed:dom.makeTarget().getAttribute("data-source"),',
+        'direct:Function.prototype.toString.call(inspect),',
+        'value:inspect(),safe:safe()',
+        '};'
+      ].join('\n')
+    }
+  ];
+}
+
+/**
+ * @param {SourceFile[]} files
+ * @returns {Map<string,{type:string,body:string}>}
+ */
+function routeTable(files){
+  /** @type {Map<string,{type:string,body:string}>} */
+  const routes=new Map();
+  for(const file of files){
+    routes.set('/'+file.path,{
+      type:'text/javascript; charset=utf-8',
+      body:String(file.code)
+    });
+  }
+  routes.set('/index.html',{
+    type:'text/html; charset=utf-8',
+    body:'<!doctype html><html><head><meta charset="utf-8"></head><body>'+
+      '<script type="module" src="./entry.mjs"></script></body></html>'
+  });
+  return routes;
+}
+
+/**
+ * @param {http.Server} server
+ * @returns {Promise<number>}
+ */
+async function listen(server){
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const address=server.address();
+  assert.ok(address&&typeof address!=='string');
+  return address.port;
+}
+
+/** @param {http.Server} server @returns {Promise<void>} */
+async function close(server){
+  if(!server.listening)return;
+  server.close();
+  await once(server,'close');
+}
+
+/**
+ * @param {string} origin
+ * @param {string} variant
+ * @param {import('puppeteer-core').Browser} browser
+ * @returns {Promise<{observed:string,direct:string,value:number,safe:number}>}
+ */
+async function readInChromium(origin,variant,browser){
+  const page=await browser.newPage();
+  /** @type {string[]} */
+  const errors=[];
+  page.on('pageerror',error=>errors.push(String(error)));
+  try{
+    await page.goto(origin+'/'+variant+'/index.html',{waitUntil:'load'});
+    await page.waitForFunction('globalThis.__result !== undefined',{timeout:10000});
+    const result=await page.evaluate(()=>globalThis.__result);
+    assert.deepEqual(errors,[],variant+' browser page errors');
+    return result;
+  }finally{
+    await page.close();
+  }
+}
+
+test('consumer-side namespace import factory is classified as a native DOMString source sink',()=>{
+  const files=graph();
+  assert.equal(hasImportedDomStringSourceSink(files),true,
+    'import * as dom; dom.makeTarget().setAttribute(..., function) must reach the native DOMString proof');
+});
+
+test('real Chromium preserves exact Function#toString across a namespace-imported DOM factory', {
+  skip:process.platform!=='linux'||process.env.RUN_NAMESPACE_FACTORY_BROWSER!=='1',
+  timeout:120000
+},async()=>{
+  const chromium=process.env.CHROMIUM_BIN||'/usr/bin/google-chrome';
+  const version=spawnSync(chromium,['--version'],{encoding:'utf8'});
+  assert.equal(version.status,0,version.stderr||version.error?.message);
+  const original=graph();
+  const nativeRoutes=routeTable(original);
+  /** @type {Record<string,unknown>[]} */
+  const receipts=[];
+  /** @type {Map<string,Map<string,{type:string,body:string}>>} */
+  const variants=new Map();
+  for(const mode of MODES){
+    const transformed=obfuscateFiles(original,{
+      mode,closedWorld:true,seed:'agent11-namespace-factory-'+mode,
+      properties:true,identifiers:true,strings:false,
+      experimentalSourceObserverIslands:['safe.mjs']
+    });
+    const entry=transformed.files.find(file=>file.path==='entry.mjs');
+    const safe=transformed.files.find(file=>file.path==='safe.mjs');
+    assert.ok(entry&&safe);
+    assert.match(String(entry.code),/privateField/u,
+      mode+': source-observed consumer binding must not have its own field renamed');
+    assert.ok(safe.metrics.properties>=1,
+      mode+': independent safe module must retain positive own-property rewrite yield');
+    assert.equal(safe.metrics.bindings,0);
+    assert.equal(safe.metrics.literals,0);
+    const routes=new Map();
+    for(const file of transformed.files){
+      routes.set('/'+file.path,{
+        type:'text/javascript; charset=utf-8',body:String(file.code)
+      });
+    }
+    routes.set('/index.html',nativeRoutes.get('/index.html'));
+    variants.set(mode,routes);
+    receipts.push({
+      mode,
+      entryProperties:entry.metrics.properties,
+      entryBindings:entry.metrics.bindings,
+      safeProperties:safe.metrics.properties,
+      safeBindings:safe.metrics.bindings,
+      safeLiterals:safe.metrics.literals,
+      emittedEntrySha256:require('node:crypto').createHash('sha256').
+        update(String(entry.code)).digest('hex')
+    });
+  }
+
+  /** @type {Map<string,{type:string,body:string}>} */
+  const allRoutes=new Map();
+  for(const mode of MODES){
+    const native=routeTable(original);
+    for(const [route,item] of native)allRoutes.set('/'+mode+'/native'+route,item);
+    for(const [route,item] of variants.get(mode))allRoutes.set('/'+mode+'/emitted'+route,item);
+  }
+  const server=http.createServer((request,response)=>{
+    const item=allRoutes.get(request.url||'');
+    if(!item){response.writeHead(404);response.end('not found');return;}
+    response.writeHead(200,{
+      'content-type':item.type,
+      'cache-control':'no-store',
+      'x-content-type-options':'nosniff'
+    });
+    response.end(item.body);
+  });
+  const port=await listen(server);
+  /** @type {import('puppeteer-core').Browser|null} */
+  let browser=null;
+  try{
+    browser=await puppeteer.launch({
+      executablePath:chromium,
+      headless:true,
+      args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']
+    });
+    for(const mode of MODES){
+      const origin='http://127.0.0.1:'+port+'/'+mode;
+      const native=await readInChromium(origin,'native',browser);
+      const emitted=await readInChromium(origin,'emitted',browser);
+      assert.equal(native.value,71,mode+' native computation');
+      assert.equal(native.safe,23,mode+' native safe control');
+      assert.equal(native.observed,native.direct,
+        mode+' native Web IDL DOMString must equal native Function#toString');
+      assert.equal(emitted.observed,emitted.direct,
+        mode+' emitted Web IDL DOMString must equal emitted Function#toString');
+      assert.deepEqual(emitted,native,
+        mode+' namespace-imported factory changed exact native Function source');
+      const receipt=receipts.find(item=>item.mode===mode);
+      assert.ok(receipt);
+      receipts[receipts.indexOf(receipt)]={
+        ...receipt,
+        nativeSource:native.observed,
+        emittedSource:emitted.observed,
+        sourceParity:native.observed===emitted.observed,
+        nativeValue:native.value,emittedValue:emitted.value,
+        nativeSafe:native.safe,emittedSafe:emitted.safe
+      };
+    }
+    const report={
+      baseSourceSha:BASE_SOURCE_SHA,
+      testCommit:process.env.GITHUB_SHA||null,
+      nodeVersion:process.version,
+      chromiumVersion:version.stdout.trim(),
+      classifierDetected:hasImportedDomStringSourceSink(original),
+      cases:receipts
+    };
+    const artifactDir=path.join(process.cwd(),'artifacts');
+    await fs.mkdir(artifactDir,{recursive:true});
+    await fs.writeFile(path.join(artifactDir,
+      'agent11-namespace-factory-domstring-browser.json'),JSON.stringify(report,null,2));
+    process.stdout.write('NAMESPACE_FACTORY_DOMSTRING_CHROMIUM '+JSON.stringify({
+      baseSourceSha:BASE_SOURCE_SHA,chromiumVersion:report.chromiumVersion,
+      cases:receipts.map(item=>({
+        mode:item.mode,entryProperties:item.entryProperties,
+        safeProperties:item.safeProperties,sourceParity:item.sourceParity
+      }))
+    })+'\n');
+  }finally{
+    if(browser)await browser.close();
+    await close(server);
+  }
+});
+
+test('separate safe own-property graph retains positive rewrite yield in every mode',()=>{
+  const files=[
+    {path:'safe.mjs',sourceType:'module',
+      code:'const owner={safePrivate:23};export function safe(){return owner.safePrivate;}'},
+    {path:'entry.mjs',sourceType:'module',
+      code:'import {safe} from "./safe.mjs";export const result=safe();'}
+  ];
+  assert.equal(hasImportedDomStringSourceSink(files),false);
+  for(const mode of MODES){
+    const output=obfuscateFiles(files,{
+      mode,closedWorld:true,seed:'agent11-safe-own-property-'+mode,
+      properties:true,identifiers:true,strings:false
+    });
+    const safe=output.files.find(file=>file.path==='safe.mjs');
+    assert.ok(safe);
+    assert.ok(safe.metrics.properties>=1,
+      mode+': independent safe own property must be genuinely rewritten');
+    assert.doesNotMatch(String(safe.code),/safePrivate/u);
+  }
+});
