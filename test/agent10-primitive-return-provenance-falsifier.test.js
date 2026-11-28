@@ -7,6 +7,7 @@ const { partitionScoSelectedAsyncExports } = require('../src/sco-selective-parti
 
 /**
  * @param {string} body
+ * @param {string} [helper]
  * @returns {ReturnType<typeof partitionScoSelectedAsyncExports>}
  */
 function partitionDirect(body,helper='function identity(value) { return value; }') {
@@ -98,4 +99,49 @@ test('SCO preserves proven own string reads through local primitive-return helpe
 
 test('SCO refuses member reads from unknown call results',()=>{
   assert.throws(()=>partitionDirect("return unknown('abc').toString();"),/realm-local prototype/u);
+});
+
+test('SCO refuses primitive returns when local helpers are shadowed, reassigned or escaping',()=>{
+  const cases=[
+    {
+      helper:'function identity(value) { return value; } identity = value => ({});',
+      body:"const text='abc'; return identity(text).toString();"
+    },
+    {
+      helper:'function identity(value) { return value; } globalThis.savedIdentity=identity;',
+      body:"const text='abc'; return identity(text).toString();"
+    },
+    {
+      helper:'async function identity(value) { return value; }',
+      body:"const text='abc'; return identity(text).toString();"
+    },
+    {
+      helper:'function identity(value) { if(value) { const value={}; return value; } return value; }',
+      body:"const text='abc'; return identity(text).toString();"
+    },
+    {
+      helper:'const shared="module"; function identity(value) { return shared; }',
+      body:"const shared='local'; return identity('abc').toString();"
+    },
+    {
+      helper:'function inner(value) { return value; } function identity(inner) { return inner("abc"); }',
+      body:"return identity(inner).toString();"
+    }
+  ];
+  for(const item of cases){
+    assert.throws(()=>partitionDirect(item.body,item.helper),/realm-local prototype/u,
+      item.helper+' / '+item.body);
+  }
+  assert.throws(()=>partitionDirect(
+    "function identity(value){return value;} const text='abc'; return identity(text).toString();",''
+  ),/realm-local prototype/u);
+  assert.throws(()=>partitionDirect(
+    "const identity=value=>value; const text='abc'; return identity(text).toString();",''
+  ),/realm-local prototype/u);
+});
+
+test('SCO preserves own string reads through a local function declaration',()=>{
+  assert.doesNotThrow(()=>partitionDirect(
+    "function identity(value){return value;} const text='abc'; return identity(text).length;",''
+  ));
 });

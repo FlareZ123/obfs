@@ -1015,7 +1015,7 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
   });
   /** @type {Set<string>} */
   const primitiveAliases=new Set();
-  /** @type {Map<string,string|null>} Exact primitive kinds for uniquely bound const aliases. */
+  /** @type {Map<string,'string'|'number'|'boolean'|'bigint'|'symbol'|'nullish'|'primitive'|null>} Exact primitive kinds for uniquely bound const aliases. */
   const primitiveAliasKinds=new Map();
   // These names are inherited by ordinary objects or primitive wrappers in
   // standard realms. A call/new result with no local return proof may be a
@@ -1106,6 +1106,16 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
       }
     }
   }
+  let bodyHasDynamicScope=false;
+  walk(body,node=>{
+    if(node.type==='WithStatement'||
+       node.type==='CallExpression'&&node.callee.type==='Identifier'&&node.callee.name==='eval'){
+      bodyHasDynamicScope=true;
+    }
+  });
+  if(bodyHasDynamicScope){
+    for(const name of primitiveFunctions.keys())ambiguousPrimitiveFunctions.add(name);
+  }
   if(moduleFunctions){
     for(const [name,fn] of moduleFunctions){
       if(primitiveFunctions.has(name)||ambiguousPrimitiveFunctions.has(name)||
@@ -1163,7 +1173,7 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
    * @param {import('./ast').AstNode} call
    * @param {import('./ast').AstNode} fn
    * @param {number} depth
-   * @param {Map<string,string|null>|null} aliases
+   * @param {Map<string,'string'|'number'|'boolean'|'bigint'|'symbol'|'nullish'|'primitive'|null>|null} aliases
    * @param {Set<string>} resolving
    * @returns {'string'|'number'|'boolean'|'bigint'|'symbol'|'nullish'|'primitive'|null}
    */
@@ -1175,9 +1185,16 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
          (/** @type {import('./ast').AstNode} */ argument)=>argument.type==='SpreadElement')){
       return null;
     }
-    /** @type {Map<string,string|null>} */
-    const parameterKinds=new Map();
-    const parameterNames=new Set();
+    const helperBindings=collectBindings(fn.body);
+    // Parameters and local declarations are a separate lexical namespace
+    // from the caller's primitive aliases. A same-named block binding must
+    // never inherit the parameter's proven primitive kind.
+    for(const parameterName of parameterNames){
+      if(helperBindings.has(parameterName))return null;
+    }
+    for(const localName of helperBindings.keys()){
+      if(!parameterKinds.has(localName))parameterKinds.set(localName,null);
+    }
     for(let i=0;i<fn.params.length;i++){
       const parameter=fn.params[i];
       parameterNames.add(parameter.name);
@@ -1225,7 +1242,7 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
   /**
    * @param {import('./ast').AstNode} expression
    * @param {number} [depth]
-   * @param {Map<string,string|null>|null} [aliases]
+   * @param {Map<string,'string'|'number'|'boolean'|'bigint'|'symbol'|'nullish'|'primitive'|null>|null} [aliases]
    * @param {Set<string>} [resolving]
    * @returns {'string'|'number'|'boolean'|'bigint'|'symbol'|'nullish'|'primitive'|null}
    */
@@ -1312,7 +1329,8 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
            intrinsicKinds.get(callee.object.name)==='String'&&
            ['fromCharCode','fromCodePoint'].includes(keyName(callee)??''))return 'primitive';
         if(expression.type==='CallExpression'&&callee.type==='Identifier'&&
-           primitiveFunctions.has(callee.name)&&!ambiguousPrimitiveFunctions.has(callee.name)){
+           !aliases?.has(callee.name)&&primitiveFunctions.has(callee.name)&&
+           !ambiguousPrimitiveFunctions.has(callee.name)){
           return primitiveFunctionReturnKind(callee.name,expression,
             primitiveFunctions.get(callee.name),depth,aliases,resolving);
         }
