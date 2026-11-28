@@ -1,13 +1,30 @@
 {
   "baseSourceSha": "8d0938eeeaf90ed8c05b0842270ac474f9fcd2f4",
-  "testCommit": "0775e19db91491d8a3f1f9c9638bdbecd5562057",
+  "testCommit": "85186c589b0db06a428fa5ef8c054d6684092a4f",
   "nodeVersion": "v22.23.4",
   "chromiumVersion": "Google Chrome 158.0.8127.36",
   "classifierDetected": true,
   "cases": [
     {
       "mode": "coo",
-      "compileError": "TypeError: Source observer islands refuse unreviewed host-callable exports\n    at proveSourceObserverIslands (/home/runner/work/obfs/obfs/src/source-observer-islands.js:316:13)\n    at obfuscateFiles (/home/runner/work/obfs/obfs/src/core.js:3068:5)\n    at TestContext.<anonymous> (/home/runner/work/obfs/obfs/test/agent11-namespace-factory-domstring-browser.test.js:162:19)\n    at async Test.run (node:internal/test_runner/test:1054:7)\n    at async Test.processPendingSubtests (node:internal/test_runner/test:744:7)"
+      "entryProperties": 0,
+      "entryBindings": 0,
+      "entryContainsPrivateField": true,
+      "emittedEntrySha256": "ca8741b13dd05fa8dfa43ff9d1ef8571b14514f13d2c862402c1c3f563e2001f"
+    },
+    {
+      "mode": "sco",
+      "entryProperties": 0,
+      "entryBindings": 0,
+      "entryContainsPrivateField": true,
+      "emittedEntrySha256": "ca8741b13dd05fa8dfa43ff9d1ef8571b14514f13d2c862402c1c3f563e2001f"
+    },
+    {
+      "mode": "sno",
+      "entryProperties": 0,
+      "entryBindings": 0,
+      "entryContainsPrivateField": true,
+      "emittedEntrySha256": "ca8741b13dd05fa8dfa43ff9d1ef8571b14514f13d2c862402c1c3f563e2001f"
     }
   ]
 }
