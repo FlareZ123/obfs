@@ -58,6 +58,7 @@ async function listSourceFiles(root){
  * It does not change the pinned Git commit or any repository source file.
  *
  * @param {string} checkout
+ * @param {string} [expectedCommit] Defaults to the reviewed pinned commit.
  * @returns {Promise<{
  *  toolCommit:string,
  *  removedDependency:string,
@@ -69,13 +70,13 @@ async function listSourceFiles(root){
  *  licenseMetadataMismatch:boolean
  * }>}
  */
-async function prepare(checkout){
+async function prepare(checkout,expectedCommit=TOOL_COMMIT){
   const root=path.resolve(checkout);
   const revision=spawnSync('git',['-C',root,'rev-parse','HEAD'],{
     encoding:'utf8'
   });
   assert.equal(revision.status,0,'Unable to verify JSIMPLIFIER checkout revision');
-  assert.equal(revision.stdout.trim(),TOOL_COMMIT,
+  assert.equal(revision.stdout.trim(),expectedCommit,
     'JSIMPLIFIER checkout is not the reviewed pinned source');
 
   const packagePath=path.join(root,'package.json');
@@ -152,7 +153,7 @@ async function prepare(checkout){
   ]);
 
   const report={
-    toolCommit:TOOL_COMMIT,
+    toolCommit:revision.stdout.trim(),
     removedDependency:'gemini-js@1.0.2 (unused; no source references)',
     sourceFilesChecked:sourceFiles.length,
     packageJsonSha256,
