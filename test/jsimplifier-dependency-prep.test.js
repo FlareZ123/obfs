@@ -118,6 +118,7 @@ test('prepares the pinned unused dependency and preserves the direct Gemini SDK'
     assert.match(env,/JSIMPLIFIER_GEMINI_DEP_REMOVED=true/u);
     assert.match(env,/JSIMPLIFIER_PACKAGE_SHA256=[0-9a-f]{64}/u);
     assert.match(env,/JSIMPLIFIER_PATCHED_LOCK_SHA256=[0-9a-f]{64}/u);
+    assert.match(env,/JSIMPLIFIER_TSCONFIG_ALIAS_ADDED=true/u);
   }finally{
     if(previous===undefined)delete process.env.GITHUB_ENV;
     else process.env.GITHUB_ENV=previous;
