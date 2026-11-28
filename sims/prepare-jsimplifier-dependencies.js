@@ -191,6 +191,7 @@ async function prepare(checkout,expectedCommit=TOOL_COMMIT){
       JSIMPLIFIER_PATCHED_LOCK_SHA256:report.preparedPackageLockSha256,
       JSIMPLIFIER_TSCONFIG_SHA256:report.tsconfigSha256,
       JSIMPLIFIER_PATCHED_TSCONFIG_SHA256:report.preparedTsconfigSha256,
+      JSIMPLIFIER_TSCONFIG_ALIAS_ADDED:'true',
       JSIMPLIFIER_GEMINI_DEP_REMOVED:'true',
       JSIMPLIFIER_LICENSE_METADATA_MISMATCH:String(report.licenseMetadataMismatch)
     };
