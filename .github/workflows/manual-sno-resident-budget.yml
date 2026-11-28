@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '22.23.4'
       - name: Install dependencies
         run: npm install --no-package-lock --ignore-scripts
       - name: Resident SNO strict JSDoc
@@ -32,8 +32,20 @@ jobs:
       - name: Real transformed-work, digest refusal and resident differential
         run: node --test test/sno-resident-budget.test.js
       - name: Source-pinned 13-pair post-initialization work profile
+        env:
+          OBFS_SNO_RESIDENT_AUDIT_FILE: sno-resident-${{ runner.os }}.json
         run: node sims/sno-resident-budget.js 13
       - name: Source-pinned 13-pair compact critical-path comparison
+        env:
+          OBFS_SNO_COMPACT_RESIDENT_AUDIT_FILE: sno-resident-compact-${{ runner.os }}.json
         run: node sims/sno-resident-budget.js 13 --compact
+      - name: Retain raw SNO resident and compact CPU evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: sno-resident-${{ runner.os }}
+          path: |
+            sno-resident-${{ runner.os }}.json
+            sno-resident-compact-${{ runner.os }}.json
+          if-no-files-found: error
       - name: Matched source-pinned fresh-process SNO startup-latency control
         run: node sims/polyvariant-app-sno.js --profile
