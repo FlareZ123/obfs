@@ -34,6 +34,16 @@ const REQUIRED_SECURITY_AXES=Object.freeze([
   'authorizedServiceRelay'
 ]);
 const REQUIRED_SECURITY_MODES=Object.freeze(['coo','sno','sco']);
+
+const JSIMPLIFIER_COMMIT='eaa72ae63758957ac95b2f5e3391fefb96827987';
+const REQUIRED_ATTACKER_ARTIFACTS=Object.freeze([
+  Object.freeze({name:'jsimplifier-Linux/jsimplifier-Linux.json',kind:'jsimplifier',platform:'linux'}),
+  Object.freeze({name:'jsimplifier-Windows/jsimplifier-Windows.json',kind:'jsimplifier',platform:'win32'}),
+  Object.freeze({name:'four-way-cross-runtime-Linux/four-way-cross-runtime-Linux.json',kind:'four-way',platform:'linux'}),
+  Object.freeze({name:'sco-equal-trust-Linux/sco-equal-trust-Linux.json',kind:'sco-equal-trust',platform:'linux'}),
+  Object.freeze({name:'sco-equal-trust-Windows/sco-equal-trust-Windows.json',kind:'sco-equal-trust',platform:'win32'}),
+  Object.freeze({name:'sco-equal-trust-browser-Linux/sco-equal-trust-browser-Linux.json',kind:'sco-equal-trust-browser',platform:'linux'})
+]);
 const REQUIRED_ARTIFACTS=Object.freeze([
   Object.freeze({name:'release-evidence-Linux.json',platform:'linux'}),
   Object.freeze({name:'release-evidence-Windows.json',platform:'win32'})
@@ -52,7 +62,8 @@ function isRecord(value){
  *   blockers:string[],
  *   unresolved:string[],
  *   jobResults:Record<string,string>,
- *   artifactHashes:Array<{name:string,sha256:string,platform:string}>
+ *   artifactHashes:Array<{name:string,sha256:string,platform:string}>,
+ *   attackerArtifactHashes:Array<{name:string,sha256:string}>
  * }} AcceptanceDecision
  */
 
@@ -65,9 +76,10 @@ function isRecord(value){
  * @param {unknown} documentsValue
  * @param {string} expectedSha
  * @param {unknown} artifactHashesValue
+ * @param {unknown} attackerEvidenceValue
  * @returns {AcceptanceDecision}
  */
-function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactHashesValue){
+function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactHashesValue,attackerEvidenceValue){
   /** @type {string[]} */
   const blockers=[];
   /** @type {string[]} */
@@ -78,6 +90,8 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
   const jobResults={};
   /** @type {Array<{name:string,sha256:string,platform:string}>} */
   const artifactHashes=[];
+  /** @type {Array<{name:string,sha256:string}>} */
+  const attackerArtifactHashes=[];
   const suppliedJobs=isRecord(jobResultsValue)?jobResultsValue:{};
 
   const documents=Array.isArray(documentsValue)?documentsValue:[];
@@ -422,7 +436,8 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
     blockers,
     unresolved,
     jobResults,
-    artifactHashes
+    artifactHashes,
+    attackerArtifactHashes
   };
 }
 
