@@ -41,6 +41,112 @@ function resolveImport(from,specifier) {
 }
 
 /**
+ * Detect DOM APIs that can add module-script consumers outside the static ESM
+ * importer graph. The scan is deliberately limited to script-capable APIs;
+ * ordinary element creation with a literal non-script tag remains eligible.
+ * @param {AstNode} ast
+ * @returns {boolean}
+ */
+function hasUntrackedDocumentModuleLoader(ast) {
+  const globalAliases=new Set(['globalThis','window','self','global']);
+  const documentAliases=new Set(['document']);
+  /** @type {[string,string][]} */
+  const aliasEdges=[];
+  const loaderMembers=new Set([
+    'createElement','createElementNS','write','writeln','open','scripts',
+    'getElementsByTagName','getElementsByTagNameNS','querySelector',
+    'querySelectorAll','importNode'
+  ]);
+  const propertyName=node=>node?.type==='MemberExpression' ?
+    (node.computed?staticString(node.property):staticName(node.property)) : null;
+  const isGlobalObject=node=>node?.type==='Identifier'&&globalAliases.has(node.name);
+  const isDocumentObject=node=>
+    node?.type==='Identifier'&&documentAliases.has(node.name) ||
+    node?.type==='MemberExpression'&&!node.optional&&
+      isGlobalObject(node.object)&&propertyName(node)==='document';
+
+  walk(ast,node=>{
+    if(node.type==='VariableDeclarator'&&node.id.type==='Identifier'&&
+       node.init?.type==='Identifier')aliasEdges.push([node.id.name,node.init.name]);
+    if(node.type==='AssignmentExpression'&&node.operator==='='&&
+       node.left.type==='Identifier'&&node.right.type==='Identifier')
+      aliasEdges.push([node.left.name,node.right.name]);
+  });
+  const propagateAliases=()=>{
+    let changed;
+    do {
+      changed=false;
+      for(const [target,source] of aliasEdges) {
+        if(globalAliases.has(source)&&!globalAliases.has(target)) {
+          globalAliases.add(target);changed=true;
+        }
+        if(documentAliases.has(source)&&!documentAliases.has(target)) {
+          documentAliases.add(target);changed=true;
+        }
+      }
+    } while(changed);
+  };
+  propagateAliases();
+  walk(ast,node=>{
+    if(node.type==='VariableDeclarator'&&node.id.type==='Identifier'&&
+       isDocumentObject(node.init))documentAliases.add(node.id.name);
+    if(node.type==='AssignmentExpression'&&node.operator==='='&&
+       node.left.type==='Identifier'&&isDocumentObject(node.right))
+      documentAliases.add(node.left.name);
+    const pattern=node.type==='VariableDeclarator'?node.id:
+      node.type==='AssignmentExpression'&&node.operator==='='?node.left:null;
+    const initial=node.type==='VariableDeclarator'?node.init:
+      node.type==='AssignmentExpression'?node.right:null;
+    if(pattern?.type==='ObjectPattern'&&isGlobalObject(initial)) {
+      for(const property of pattern.properties) {
+        if(property.type!=='Property')continue;
+        const name=property.computed?staticString(property.key):staticName(property.key);
+        if(name==='document'&&property.value.type==='Identifier')
+          documentAliases.add(property.value.name);
+      }
+    }
+  });
+  propagateAliases();
+
+  let found=false;
+  walk(ast,(node,parent)=>{
+    if(node.type==='MemberExpression'&&isDocumentObject(node.object)) {
+      const method=propertyName(node);
+      if(!loaderMembers.has(method??''))return;
+      if(['write','writeln','open','scripts','importNode'].includes(method??'')) {
+        found=true;return;
+      }
+      if(parent?.type!=='CallExpression'||parent.callee!==node) {
+        found=true;return;
+      }
+      if(method==='createElement') {
+        const tag=staticString(node.arguments[0]);
+        if(tag===null||tag.toLowerCase()==='script')found=true;
+      } else if(method==='createElementNS') {
+        const tag=staticString(node.arguments[1]);
+        if(tag===null||tag.toLowerCase()==='script')found=true;
+      } else {
+        const selector=staticString(node.arguments[
+          method==='getElementsByTagNameNS'?1:0]);
+        if(selector===null||/script/i.test(selector))found=true;
+      }
+    }
+    const pattern=node.type==='VariableDeclarator'?node.id:
+      node.type==='AssignmentExpression'&&node.operator==='='?node.left:null;
+    const initial=node.type==='VariableDeclarator'?node.init:
+      node.type==='AssignmentExpression'?node.right:null;
+    if(pattern?.type==='ObjectPattern'&&isDocumentObject(initial)) {
+      for(const property of pattern.properties) {
+        if(property.type!=='Property') {found=true;continue;}
+        const name=property.computed?staticString(property.key):staticName(property.key);
+        if(loaderMembers.has(name??''))found=true;
+      }
+    }
+  });
+  return found;
+}
+
+/**
  * Resolve direct, unique named ESM imports whose source module exports a
  * statically known, immutable const string. The value is sufficient to
  * distinguish a computed key from Function#toString observation; ownership
@@ -2884,10 +2990,11 @@ function renameCrossFileProperties(files,seed) {
   // static importer inventory. Keep this factory lane fail-closed even for
   // literal builtins; the general graph gate is intentionally stricter than
   // the donor branch's builtin exception.
-  let hasDynamicImport=false;
+  let hasUntrackedDynamicConsumer=false;
   for(const module of modules.values()) {
-    walk(module.ast,node=>{if(node.type==='ImportExpression')hasDynamicImport=true;});
-    if(hasDynamicImport)break;
+    if(hasUntrackedDocumentModuleLoader(module.ast))hasUntrackedDynamicConsumer=true;
+    walk(module.ast,node=>{if(node.type==='ImportExpression')hasUntrackedDynamicConsumer=true;});
+    if(hasUntrackedDynamicConsumer)break;
   }
 
   // A stable exported zero-argument factory can return a fresh private
@@ -2895,7 +3002,7 @@ function renameCrossFileProperties(files,seed) {
   // result independently, then apply one key map to the shared factory literal.
   // This deliberately excludes aliases, namespace/reexport paths, cycles,
   // optional calls, escapes, reflection and non-literal object construction.
-  if(acyclicImports && !hasDynamicImport) {
+  if(acyclicImports && !hasUntrackedDynamicConsumer) {
     // Renaming these keys can alter implicit coercion/thenable behavior or
     // integer-key enumeration order without an explicit MemberExpression.
     const implicitFactoryKeys=new Set([

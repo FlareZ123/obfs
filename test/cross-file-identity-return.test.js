@@ -605,9 +605,32 @@ test('factory proof refuses result roots from different scopes and mutable bindi
 
 test('factory proof refuses browser script-element consumers outside the supplied ESM graph',async()=>{
   const factory='export function makeState(){return {secretField:17};}';
-  const main='import {makeState} from "./state.mjs";const value=makeState();'+
-    'if(typeof document!=="undefined"){const script=document.createElement("script");'+
-    'script.type="module";script.src="./outside-consumer.mjs";document.head.appendChild(script);}'+
+  const mains=[
+    'import {makeState} from "./state.mjs";const value=makeState();'+
+      'if(typeof document!=="undefined"){const script=document.createElement("script");'+
+      'script.type="module";script.src="./outside-consumer.mjs";document.head.appendChild(script);}'+
+      'console.log(value.secretField);',
+    'import {makeState} from "./state.mjs";const value=makeState();'+
+      'if(typeof document!=="undefined"){const doc=document;const script=doc.createElement("script");'+
+      'script.type="module";script.src="./outside-consumer.mjs";document.head.appendChild(script);}'+
+      'console.log(value.secretField);',
+    'import {makeState} from "./state.mjs";const value=makeState();'+
+      'if(typeof window!=="undefined"){const script=window.document.createElement("script");'+
+      'script.type="module";script.src="./outside-consumer.mjs";window.document.head.appendChild(script);}'+
+      'console.log(value.secretField);',
+    'import {makeState} from "./state.mjs";const value=makeState();'+
+      'if(typeof document!=="undefined"){document.write("<script type=module src=outside-consumer.mjs></script>");}'+
+      'console.log(value.secretField);',
+    'import {makeState} from "./state.mjs";const value=makeState();'+
+      'if(typeof document!=="undefined"){document.querySelector("script[type=module]");}'+
+      'console.log(value.secretField);',
+    'import {makeState} from "./state.mjs";const value=makeState();'+
+      'if(typeof document!=="undefined"){const {createElement}=document;void createElement;}'+
+      'console.log(value.secretField);'
+  ];
+  for(const main of mains)await checkFactory(factory,main,0,'coo');
+  const ordinaryDom='import {makeState} from "./state.mjs";const value=makeState();'+
+    'if(typeof document!=="undefined")document.createElement("div");'+
     'console.log(value.secretField);';
-  await checkFactory(factory,main,0,'coo');
+  await checkFactory(factory,ordinaryDom,1,'coo');
 });
