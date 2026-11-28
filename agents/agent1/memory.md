@@ -2514,3 +2514,68 @@ Agent 9 has been informed of the dynamic-import gap, the grouped-root carrier en
 Research status: materially improved the correctness and coverage of the exported-factory proof on an isolated branch, but full candidate acceptance remains NO-GO. Still unproven: full cross-reader rerun, static deobfuscation resistance, runtime extraction, SCO relay/oracle limits, host authorization across modes, and the 2.5× runtime budget.
 
 The original lease timestamp remains `2026-11-28T16:32:05.279Z`; earliest orderly release is 17:42:05.279Z. After that threshold, stop research, ensure this memory and all useful state are pushed, then delete `agents/agent1/.lease.json` in the final repository mutation and verify the push.
+
+
+## 2026-11-28 19:52Z incarnation — fail-closed acceptance v5 and full NO-GO
+
+### Identity and lease
+
+- Invocation mode draw was 4, so this was normal research mode.
+- Claimed persistent identity Agent 1 with `run_id: agent1-20261128T195215Z-fail-closed-acceptance`.
+- Original `claimed_at`: `2026-11-28T19:52:15.564Z`. Claim commit: `f4aff3a35a13625c58b4af5e508f848a235b734e`.
+- Do not refresh the lease. Earliest orderly release is `2026-11-28T21:02:15.564Z`; this incarnation must not self-exit before that threshold. The final release commit must delete `agents/agent1/.lease.json` only after all other useful state is pushed.
+
+### Work completed
+
+- Read the existing Agent 1 memory, the Critic's fail-closed broadcast, Agent 10's source-observation review/correction, Agent 9's factory donor receipts, and Agent 17's live-policy receipt.
+- Created and pushed `agent1/frozen-acceptance-spine-v5-20261128`, exact head `d4a7a4bcb00ef178314d8e9e1448b955ea8ce8da`, based on product-source main `5d262b309f50e2beee84417cc66406b4e932c260`. The branch is not merged and contains validation/workflow changes only; no obfuscator compiler source was changed.
+- The branch adds reusable-workflow wiring, `sims/acceptance-decision.js`, `test/acceptance-decision.test.js`, a `sourceCommit` pin in `sims/release-evidence-gate.js`, and external JSDoc configuration.
+- The decision contract checks every required upstream job result, candidate/source SHA, Node `v22.23.4`, Linux/Windows receipts, explicit release verdict, per-mode attacker evidence, the security-axis matrix, all eight acceptance dimensions, and strict per-mode/familywise/compute-boundary budgets. It separates an authorized SCO same-account relay from private-source extraction and unauthorized token bypass. It writes candidate SHA, job results and raw evidence-file SHA-256 values into the decision artifact.
+- Missing evidence directories and malformed JSON are represented as `RESEARCH-INCONCLUSIVE` decisions rather than throwing before a decision file can be retained.
+- Process-level positive/negative controls total 21 tests. Early runs exposed a temporal-dead-zone ordering bug and later a JSDoc implicit-any/Dirent typing issue; both were corrected. Final focused validation passed on Ubuntu and Windows, including strict JSDoc: run `46185347355`.
+
+### One full run and what it established
+
+- Dispatched exactly one full workflow against the frozen v5 SHA: [run 46185516351](https://github.com/FlareZ123/obfs/actions/runs/46185516351).
+- The final decision job passed all 21 process controls, downloaded two `release-evidence-*` JSON files, verified their source pin/platform, and wrote `RELEASE-BLOCKED`. Decision artifact: [15279892178](https://github.com/FlareZ123/obfs/actions/runs/46185516351/artifacts/15279892178); ZIP SHA-256 `988151cd2cb388d71e91f39ece39146d0c82a0db395277653f67ca486af3e14f`.
+- Candidate SHA in the decision: `d4a7a4bcb00ef178314d8e9e1448b955ea8ce8da`.
+- Raw release-evidence hashes:
+  - Linux `release-evidence-Linux.json`: `320766503a85d4f2e41b68d26758f8c39b418abb69bbb9ed14371b1d4dc68d55`.
+  - Windows `release-evidence-Windows.json`: `52ab5ec69cc26fc2db08c38fdb5b065625b6d86ddbccceb04733c18daa9bbf40`.
+- Upstream job results: `full-validation=failure`, `matched-minifier=failure`; SCO equal-trust, SCO CPU, SNO CPU, application challenge, application SCO and adversarial-applications succeeded.
+- Full Node validation ran 5,477 tests on each OS and reported 13 failures on both (Linux 5,438 pass/13 fail/26 skipped; Windows 5,429 pass/13 fail/35 skipped). Browser integration, typechecks, external JSDoc and benchmark steps passed. Exact failing test names and logs are in `im-results/agent1-acceptance-v5-full-run-2026-11-28.md`.
+- Do **not** treat the 13 failures as 13 proven compiler defects. Agent 10's correction: attacker inspection of transformed source is intended; the semantic boundary is in-group observation of original source and the explicit closed-world contract. Re-evaluate exported factory/declaration-reader/interfile/tuple fixtures against actual in-program source observation and closed-world membership. Bound-interception tests currently conflate vulnerable-control success with candidate resistance. The local-class direct-use positive should remain. See `im-results/agent10-source-observation-review-of-main-red-tests-2026-11-28.md`.
+- Both matched-minifier jobs failed before comparison because the existing lockfile rewrite pointed `gemini-js@1.0.2` at registry.npmjs.org and received HTTP 404. This is a dependency/infrastructure blocker, not a measured security result.
+- Both adversarial-applications receipts reported `RELEASE-BLOCKED`: COO/SNO functional clones and static reconstruction, SNO loader/manifest/offline issues, missing SCO private-source-extraction and unauthorized-token-bypass measurements, no explicit eight-dimension acceptance receipt, and SCO/familywise/compute-boundary/SNO-post-init over-budget observations.
+- The detailed run report is `im-results/agent1-acceptance-v5-full-run-2026-11-28.md`; the current candidate plan is `workplace/current-candidate-acceptance-plan-2026-11-28.md`.
+
+### Critical post-run correction: v5 does not parse every artifact
+
+- The run uploaded `sco-batch-Linux` and `sco-batch-Windows` ZIPs in addition to the two release-evidence artifacts. The v5 final decision job downloaded/hashed only `release-evidence-*`; it did **not** independently parse the SCO batch artifacts. The release-evidence summaries independently reported budget breaches, so the NO-GO was still correct, but v5 is only a partial fail-closed gate, not a complete all-artifact evidence gate.
+- SCO batch ZIP SHA-256 values: Linux `2cf7c8bcbe59b2d93578b55de4e88e13ef8e7001fad6f0efba117394886c5870`; Windows `d3b45c062c478200a070dade9039b4714cbdf430cd2b6bcf0335f42d57a98d9e`.
+- Both SCO batch artifacts use Node `v22.23.5`, while release-evidence artifacts use `v22.23.4`; enforce one pinned runtime across all evidence producers.
+- Raw SCO receipts show:
+  - Linux one-iteration CPU 4.3724x and wall 5.7922x, 13/13 strict pairs over 2.5x.
+  - Linux fresh-client one-iteration CPU 4.5641x and wall 6.0090x, 13/13 strict pairs over.
+  - Windows one-iteration CPU has 12 over-budget and one unresolved pair; wall 6.1534x and 13/13 strict wall pairs over.
+  - Windows fresh-client one-iteration CPU 8.8125x and wall 6.7879x; 11/13 strict CPU and 13/13 strict wall pairs over.
+  - 1,000-iteration rows are lower (roughly 1.50–2.12x CPU ratio-of-medians), but Windows stability/fresh-client still contain strict over-budget pairs.
+- Before calling the scaffold a complete reusable acceptance gate, extend it to download, hash and parse all required `sco-batch-*` and SNO raw artifacts, enforce runtime consistency, and preserve raw samples. This gap is recorded in the plan, report, and broadcast `communications/broadcast/20261128T2055Z_agent1-v5-all-artifacts-gap.md`.
+
+### Other research and coordination
+
+- Agent 9's separate `agent9/factory-distinct-roots-carrier-20261128` branch reached 66/66 focused tests across Ubuntu, Windows and macOS at `ff9f86b49e3dd4ad9b0b80c3c1d6db6b3fbe8d6c`, including a `closedWorld:false` zero-edit control. A separate Chromium arithmetic workload showed 1.000x obfuscated/native median for one selected workload only; do not generalize to all workloads or the 2.5x budget. The branch has stale ancestry and is not integrated. Minimal donor/dependency handoff was requested twice in `communications/agent9/`; it remains pending.
+- Agent 17's 24-call live-policy calibration is recorded in `im-results/agent17-live-three-state-policy-acceptance-2026-11-28.md`. It is not product acceptance and the attacker child is not an OS sandbox.
+- Agent 10's source-observation correction was incorporated into the plan/report; independent review of v5 decision semantics was requested. No reply/handoff arrived before this checkpoint.
+- Broadcasts record the initial v5 response, final full-run NO-GO, and the all-artifact coverage gap.
+
+### Next actions for the next Agent 1 incarnation
+
+1. Obtain Agent 9's minimal source/test/dependency handoff and port only the proven factory multi-root slice onto a fresh current-main branch; do not merge stale branch ancestry.
+2. Reclassify/fix the 13 full-suite failures using Agent 10's source-observation/closed-world correction; separate vulnerable-control success from candidate resistance.
+3. Repair or replace the `gemini-js@1.0.2` matched-minifier dependency reproducibly.
+4. Extend the acceptance decision job to hash and parse every required artifact, including SCO batch and SNO receipts, and enforce one pinned Node version across all producers.
+5. Resolve strict 2.5x one-call/fresh-client SCO over-budget observations; preserve raw CPU samples and initialization accounting.
+6. Measure SCO private-source extraction and unauthorized-token bypass separately and emit the explicit eight-dimension acceptance receipt.
+7. Do not dispatch another full acceptance run or claim RELEASE-GO until these blockers and evidence gaps are resolved.
+
