@@ -42,6 +42,7 @@ const {familywiseBudgetBounds}=require('./familywise-budget-bound');
  * @param {NodeFourWay} node
  * @param {BrowserFourWay} browser
  * @returns {{
+ *   sourceCommit:string|null,
  *   sourceHashesMatch:boolean,
  *   matchedSampleBoundaries:string[],
  *   familywise:ReturnType<typeof familywiseBudgetBounds>,
@@ -112,6 +113,7 @@ function evaluateFourWayCrossRuntime(node,browser){
   const releaseVerdict=strictComputeBudget==='sample-breached'||
     candidateChoice==='reject'?'RELEASE-BLOCKED':'RESEARCH-INCONCLUSIVE';
   return {
+    sourceCommit:process.env.GITHUB_SHA??null,
     sourceHashesMatch:true,
     matchedSampleBoundaries:named.map(row=>row.name),familywise,
     strictComputeBudget,staticAttackerVerdict,candidateChoice,releaseVerdict,
