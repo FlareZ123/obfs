@@ -26,7 +26,6 @@ const REQUIRED_DIMENSIONS=Object.freeze([
   'computeBudget'
 ]);
 
-/** @param {unknown} value @returns {value is Record<string,unknown>} */
 const REQUIRED_SECURITY_AXES=Object.freeze([
   'staticReconstruction',
   'dynamicInstrumentation',
@@ -40,6 +39,7 @@ const REQUIRED_ARTIFACTS=Object.freeze([
   Object.freeze({name:'release-evidence-Windows.json',platform:'win32'})
 ]);
 
+/** @param {unknown} value @returns {value is Record<string,unknown>} */
 function isRecord(value){
   return value!==null&&typeof value==='object'&&!Array.isArray(value);
 }
@@ -113,9 +113,9 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
     if(artifactHashes.length!==documents.length){
       unresolved.push('Artifact hash count does not match the parsed evidence count');
     }
-    const requiredByName=new Map(REQUIRED_ARTIFACTS.map(item=>[
+    const requiredByName=/** @type {Map<string,string>} */ (new Map(REQUIRED_ARTIFACTS.map(item=>[
       item.name,item.platform
-    ]));
+    ])));
     const seenRequiredNames=new Set();
     for(const item of artifactHashes){
       const expectedPlatform=requiredByName.get(item.name);
@@ -197,7 +197,7 @@ function evaluateAcceptance(jobResultsValue,documentsValue,expectedSha,artifactH
     if(!Array.isArray(summary.attackedModes)){
       unresolved.push(prefix+' is missing the attacked-mode inventory');
     }else{
-      const disallowed=summary.attackedModes.filter(mode=>mode!=='sco');
+      const disallowed=summary.attackedModes.filter((mode)=>mode!=='sco');
       if(disallowed.length!==0){
         blockers.push(prefix+' reports non-relay attacks in modes: '+
           disallowed.map(String).join(', '));
