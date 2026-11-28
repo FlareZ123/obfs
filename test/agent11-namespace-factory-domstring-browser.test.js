@@ -108,12 +108,23 @@ async function readInChromium(origin,variant,browser){
   return {...(result||{}),errors,loadError};
 }
 
-test('consumer-side namespace import factory is classified as a native DOMString source sink',()=>{
+test('consumer-side namespace import factory and local factory alias are classified as DOMString source sinks',()=>{
   const files=graph();
   const detected=hasImportedDomStringSourceSink(files);
-  process.stdout.write('NAMESPACE_FACTORY_CLASSIFIER '+String(detected)+'\n');
+  const aliasFiles=graph();
+  const aliasEntry=aliasFiles.find(file=>file.path==='entry.mjs');
+  assert.ok(aliasEntry);
+  aliasEntry.code=String(aliasEntry.code).replace(
+    'dom.makeTarget().setAttribute("data-source",inspect);',
+    'const makeTarget=dom.makeTarget;makeTarget().setAttribute("data-source",inspect);'
+  );
+  const aliasDetected=hasImportedDomStringSourceSink(aliasFiles);
+  process.stdout.write('NAMESPACE_FACTORY_CLASSIFIER '+String(detected)+'\\n');
+  process.stdout.write('NAMESPACE_FACTORY_ALIAS_CLASSIFIER '+String(aliasDetected)+'\\n');
   assert.equal(detected,true,
     'import * as dom; dom.makeTarget().setAttribute(..., function) must reach the native DOMString proof');
+  assert.equal(aliasDetected,true,
+    'const makeTarget=dom.makeTarget; makeTarget().setAttribute(..., function) must reach the native DOMString proof');
 });
 
 test('real Chromium preserves exact Function#toString across a namespace-imported DOM factory', {
@@ -130,6 +141,14 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
   const original=graph();
   const nativeRoutes=routeTable(original);
   const classifierDetected=hasImportedDomStringSourceSink(original);
+  const aliasGraph=graph();
+  const aliasEntry=aliasGraph.find(file=>file.path==='entry.mjs');
+  assert.ok(aliasEntry);
+  aliasEntry.code=String(aliasEntry.code).replace(
+    'dom.makeTarget().setAttribute("data-source",inspect);',
+    'const makeTarget=dom.makeTarget;makeTarget().setAttribute("data-source",inspect);'
+  );
+  const aliasClassifierDetected=hasImportedDomStringSourceSink(aliasGraph);
   /** @type {Record<string,unknown>[]} */
   const receipts=[];
   const artifactDir=path.join(process.cwd(),'artifacts');
@@ -140,7 +159,7 @@ test('real Chromium preserves exact Function#toString across a namespace-importe
     testCommit:process.env.GITHUB_SHA||null,
     nodeVersion:process.version,
     chromiumVersion:version.stdout.trim(),
-    classifierDetected,
+    classifierDetected,aliasClassifierDetected,
     cases:receipts
   };
   const writeReport=async()=>fs.writeFile(artifactPath,JSON.stringify(report,null,2));
