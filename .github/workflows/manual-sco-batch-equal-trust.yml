@@ -28,9 +28,25 @@ jobs:
       - name: Strict JSDoc for exact public-frontend and hostile relay evaluator
         run: npm run typecheck:external
       - name: Compare one-trace authenticated relay against both served facades
+        env:
+          OBFS_SCO_BATCH_EQUAL_TRUST_FILE: sco-equal-trust-${{ runner.os }}.json
         run: node sims/sco-batch-equal-trust-attacker.js
+      - name: Upload source-pinned SCO equal-trust evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: sco-equal-trust-${{ runner.os }}
+          path: sco-equal-trust-${{ runner.os }}.json
+          if-no-files-found: error
       - name: Exercise actual hostile Chromium under HttpOnly cookie and CSP
         if: runner.os == 'Linux'
         env:
           CHROMIUM_BIN: google-chrome
+          OBFS_SCO_BATCH_EQUAL_TRUST_FILE: sco-equal-trust-browser-${{ runner.os }}.json
         run: node sims/sco-batch-equal-trust-attacker.js --browser
+      - name: Upload real Chromium SCO equal-trust evidence
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sco-equal-trust-browser-${{ runner.os }}
+          path: sco-equal-trust-browser-${{ runner.os }}.json
+          if-no-files-found: error
