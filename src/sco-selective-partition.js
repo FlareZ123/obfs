@@ -1185,6 +1185,15 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
          (/** @type {import('./ast').AstNode} */ argument)=>argument.type==='SpreadElement')){
       return null;
     }
+    /** @type {Map<string,'string'|'number'|'boolean'|'bigint'|'symbol'|'nullish'|'primitive'|null>} */
+    const parameterKinds=new Map();
+    const parameterNames=new Set();
+    for(let i=0;i<fn.params.length;i++){
+      const parameter=fn.params[i];
+      parameterNames.add(parameter.name);
+      parameterKinds.set(parameter.name,i<call.arguments.length?
+        primitiveKind(call.arguments[i],depth+1,aliases,resolving):'nullish');
+    }
     const helperBindings=collectBindings(fn.body);
     // Parameters and local declarations are a separate lexical namespace
     // from the caller's primitive aliases. A same-named block binding must
@@ -1194,12 +1203,6 @@ function realmStateObservation(body,checkHostConfiguration=false,moduleFunctions
     }
     for(const localName of helperBindings.keys()){
       if(!parameterKinds.has(localName))parameterKinds.set(localName,null);
-    }
-    for(let i=0;i<fn.params.length;i++){
-      const parameter=fn.params[i];
-      parameterNames.add(parameter.name);
-      parameterKinds.set(parameter.name,i<call.arguments.length?
-        primitiveKind(call.arguments[i],depth+1,aliases,resolving):'nullish');
     }
     /** @type {(import('./ast').AstNode|null)[]} */
     const returns=[];
