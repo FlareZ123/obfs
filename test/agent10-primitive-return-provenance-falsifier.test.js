@@ -163,3 +163,17 @@ test('SCO refuses member reads from local helpers whose return type is not prove
     'function makeObject() { return {length:1}; }'
   ),/realm-local prototype/u);
 });
+
+test('SCO propagates return provenance through chains of module-local helpers',()=>{
+  assert.throws(()=>partitionDirect(
+    "const text='abc'; return identity(text).toString();",
+    'function inner(value) { return value; } function identity(value) { return inner(value); }'
+  ),/realm-local prototype/u);
+});
+
+test('SCO scans reachable helper bodies for prototype mutation',()=>{
+  assert.throws(()=>partitionDirect(
+    "const text='abc'; return identity(text).length;",
+    "function identity(value) { String.prototype.toString = function(){return 'patched';}; return value; }"
+  ),/Selective SCO/u);
+});
