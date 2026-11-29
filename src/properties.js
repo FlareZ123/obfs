@@ -586,11 +586,6 @@ function collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,i
       }
       if(assignment.right?.type==='Identifier')candidateValues.add(assignment.right);
     }
-    if(name==='document')console.log('AGENT4_RECORD_DEBUG record',{
-      sourceType:ast.sourceType,safe,scope:scope.type,uses:uses.map(use=>({
-        start:use.node.start,parent:use.parent?.type,key:use.key,ancestors:use.ancestors.map(node=>node.type)
-      })),values:[...candidateValues].map(value=>value.name)
-    });
     if(safe) {
       for(const value of candidateValues)storageValues.add(value);
     }
@@ -620,9 +615,7 @@ function collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,i
 function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new Map(), importedConsumers=new Map(), importedConstantKeys=new Map(), importedSourceKeys=importedConstantKeys, importedPrimitives=new Set(), allowDirectReflection=false, additionalRootNames=[], allowExportedClosureReaders=false, allowBoundFunctionTargets=false) {
   const rootNames=new Set([rootName,...additionalRootNames]);
   if([...rootNames].some(name=>bindings.get(name)!==1))return null;
-  const functionSourceObserved=observesFunctionSource(ast,importedSourceKeys,new Set(),new Set(),importedPrimitives);
-  if(rootName==='payload')console.log('AGENT4_RECORD_DEBUG sourceObserver',functionSourceObserved);
-  if(functionSourceObserved)return null;
+  if(observesFunctionSource(ast,importedSourceKeys,new Set(),new Set(),importedPrimitives)) return null;
   /** @type {Map<string,{node:AstNode,params:AstNode[],forwardIndex:number,returnsRoot?:boolean,external?:boolean,consumerIndex?:number}>} */
   const functions = new Map();
   const {calls,declarationSet,identifiers,identifierUses,parents,dynamicScope,
@@ -1021,15 +1014,6 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
       });
       if(!readsOwner)privateValue=false;
     }
-    if(binding.name==='hidden')console.log('AGENT4_RECORD_DEBUG hidden',{
-      privateValue,exportedBinding,scope:scope.type,
-      storage:[...privateRecordFunctionStorageValues].map(value=>value.name),
-      uses:(identifierUses.get(binding.name)??[]).map(use=>({
-        start:use.node.start,parent:use.parent?.type,key:use.key,
-        ancestors:use.ancestors.map(node=>node.type),
-        storage:privateRecordFunctionStorageValues.has(use.node)
-      }))
-    });
     if(privateValue)privateFunctionNodes.add(binding.node);
   }
 
