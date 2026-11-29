@@ -355,10 +355,11 @@ function collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,i
     let nullPrototype=false;
     let valid=true;
     const ownDataKeys=new Set();
+    /** @type {Set<AstNode>} */
+    const initializerValues=new Set();
     for(const property of init.properties) {
       if(property.type!=='Property'||property.computed||property.method||
-         property.shorthand||property.kind!=='init'||
-         property.value?.type!=='Literal'||property.value.regex!==undefined) {
+         property.shorthand||property.kind!=='init') {
         valid=false;
         break;
       }
@@ -367,24 +368,36 @@ function collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,i
         valid=false;
         break;
       }
+      if(key==='__proto__') {
+        if(property.value?.type!=='Literal'||property.value.value!==null||
+           property.value.regex!==undefined) {
+          valid=false;
+          break;
+        }
+        nullPrototype=true;
+        continue;
+      }
+      ownDataKeys.add(key);
+      if(property.value?.type==='Identifier') {
+        // Object-literal data properties store the identifier value directly;
+        // no inherited setter or later record read is involved in creation.
+        initializerValues.add(property.value);
+        continue;
+      }
+      if(property.value?.type!=='Literal'||property.value.regex!==undefined) {
+        valid=false;
+        break;
+      }
       const value=property.value.value;
       if(value!==null&&!['string','number','boolean','bigint'].includes(typeof value)) {
         valid=false;
         break;
       }
-      if(key==='__proto__') {
-        if(value!==null) {
-          valid=false;
-          break;
-        }
-        nullPrototype=true;
-      } else ownDataKeys.add(key);
     }
     if(!valid||(!nullPrototype&&ownDataKeys.size===0))continue;
     let safe=true;
-    let referenceCount=0;
     /** @type {Set<AstNode>} */
-    const candidateValues=new Set();
+    const candidateValues=new Set(initializerValues);
     for(const use of uses) {
       if(use.node===declarator.id)continue;
       const parent=use.parent;
@@ -415,10 +428,9 @@ function collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,i
         safe=false;
         break;
       }
-      referenceCount++;
       if(assignment.right?.type==='Identifier')candidateValues.add(assignment.right);
     }
-    if(safe&&referenceCount>0) {
+    if(safe) {
       for(const value of candidateValues)storageValues.add(value);
     }
   }
