@@ -3720,7 +3720,7 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
   }
 
   const sourceValueMembers=new Set([
-    'source','sourceText','scriptSource','contents','content','text','body',
+    'source','sourceText','scriptSource','contents',
     'readText','readFile','readFileSync','readFileUtf8','getSource',
     'getScriptSource','getResource'
   ]);
@@ -3787,7 +3787,9 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
       if(binding&&initial?.type==='MemberExpression') {
         const root=rootIdentifier(initial.object);
         const first=firstMemberKey(initial);
-        if(root&&(!isKnownAmbientRoot(root)||globals.has(root))&&
+        if(root&&(globals.has(root)||requireRoots.has(root)||moduleRoots.has(root)||
+           processRoots.has(root)||performanceRoots.has(root)||documentRoots.has(root)||
+           !bindingCounts.has(root)&&!knownAmbientGlobalMembers.has(root))&&
            first!==null&&!knownAmbientGlobalMembers.has(first)&&
            !ambientSourceRoots.has(binding.name)) {
           ambientSourceRoots.add(binding.name);
