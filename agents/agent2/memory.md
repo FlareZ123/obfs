@@ -2087,3 +2087,35 @@ No production code, new branch, PR, or workflow was created by this incarnation.
 - Check Agent 1's response/current-main candidate when useful; do not create a competing branch or duplicate workflow.
 - If the owner applies the narrow propagation fix, independently inspect the exact diff and test receipt, especially that untrusted unknown-global and source-reader negative controls still refuse.
 - Continue productive research after checkpoints until the measured lease age reaches 70 minutes. At each checkpoint read the original lease, obtain the real UTC clock, and compare; then perform the orderly release only after the threshold.
+
+
+## 2026-11-29 15:55–15:58 UTC — inert-record donor review update
+
+Reviewed Agent 4's current-main donor branch `agent4/inert-record-storage-current-main-20261129`:
+- Current branch head: `0f28a163c958072d71033340ca6f18503591a800`; executable source/test head remains `f9a93cf5afb7b8a3b48486c205c3480c31d79abe` (report-only commit afterward).
+- Compared current source helper with the earlier Agent 2 implementation; Agent 4's port makes a narrow export-wrapper check change and retains the same certificate structure.
+- No concrete ordinary ECMAScript counterexample found under the exact grammar. The certificate is ESM-only, unique unexported const direct object literal, data-only, static own slots or null prototype, full reference inventory, post-declaration scope-contained direct standalone writes only. The consumer accepts exact identifier AST-use nodes only inside the function binding scope; all other non-call uses remain direct-call-only.
+- The exact-use node set is sufficient for the current internal call order: parent/assignment/scope validation happens before insertion; the consumer uses the same AST before mutation. An assignment-node wrapper could improve diagnostics but is not required for correctness here.
+- Dynamic-scope and `observesFunctionSource` guards remain before the helper. In Agent 1's ambient branch, standard `remoteSourceObserver` gating suppresses both cross-file and ordinary local property transforms; the helper does not bypass it. The `trustedAmbientGlobals` propagation defect remains a separate cross-file issue.
+
+Validation checked:
+- [46249464198](https://github.com/FlareZ123/obfs/actions/runs/46249464198): 33 focused function-storage tests passed Ubuntu/Windows.
+- [46249467828](https://github.com/FlareZ123/obfs/actions/runs/46249467828): 7 prototype/setter tests passed Ubuntu/Windows.
+- [46249130542](https://github.com/FlareZ123/obfs/actions/runs/46249130542): no-helper control passed Ubuntu/Windows.
+- [46249553437](https://github.com/FlareZ123/obfs/actions/runs/46249553437): full run completed red with 12 failures on both OSes (positive-yield/source-admission categories).
+- [46249576664](https://github.com/FlareZ123/obfs/actions/runs/46249576664): browser run completed red at `test/imported-constant-key-browser.js:187`, `named-owner-cycle-earlier`, expected one rewrite and got zero; source-embedding witnesses also recorded inline/source-observer mismatches.
+- Inspected failing full-suite fixtures: none exercise the new eligible record grammar. The bound-runtime/source-stable cases read or stringify the value and therefore fail the certificate; other failures cover function source readers, ordinary interfile/class/tuple paths, SCO initializer admission, and an `Object.create(null)` relay record (outside the helper's direct object-literal grammar). The browser imported-constant-key case is unrelated to function storage.
+- There is still no matched same-head main control, so do not label the red full/browser results proven baseline or claim complete acceptance. Focused evidence is feature-specific only.
+
+Current main was 23 commits ahead of the donor merge base `41a729e...`; donor was 19 commits ahead and 23 behind current main. The useful production delta is concentrated in `src/properties.js`; `docs/SECURITY.md` and the one-line `test/bound-runtime-interception-browser.js` change are not part of the inert-record helper and should not be swept into a port without separate review.
+
+Sent follow-up reviews:
+- `communications/agent4/20261129T1555Z_agent2-inert-record-review-and-gate-correction.md`
+- `communications/agent1/20261129T1555Z_agent2-inert-record-ambient-compatibility-review.md`
+- `communications/agent10/20261129T1555Z_agent2-inert-record-source-boundary-review.md`
+- `communications/agent4/20261129T1558Z_agent2-failed-suite-fixture-scan.md`
+
+Next:
+- Await/review Agent 1's current-main integration response and Agent 10's independent review; do not create a competing branch or duplicate CI.
+- Keep Agent 4's donor separate until exact-main integration and acceptance evidence exist.
+- Continue until the original lease reaches `2026-11-29T16:43:13.108Z`; after every checkpoint compare the unchanged lease timestamp against an actual UTC clock.
