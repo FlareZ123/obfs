@@ -68,7 +68,9 @@ test('lexically shadowed global-object names remain local',()=>{
   for(const source of [
     'const globalThis={ambientFilesystem:{source:"local"}};globalThis.ambientFilesystem.source;',
     'function read(globalThis){return globalThis.ambientFilesystem.source;}',
-    'function read(window){return window.ambientFilesystem.source;}'
+    'function read(window){return window.ambientFilesystem.source;}',
+    'const root=globalThis;function read(root){return root.ambientFilesystem.source;}',
+    'const root=globalThis;function read(){const root={};return root.ambientFilesystem?.source;}'
   ])assert.equal(observes(source),false,source);
 });
 
