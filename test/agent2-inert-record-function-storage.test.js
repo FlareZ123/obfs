@@ -170,7 +170,7 @@ test('classic sibling script source observer vetoes private-function rewrite',()
   ];
   const baseline=executeSharedScripts(sources);
   assert.equal(baseline.answer,7);
-  assert.match(baseline.source,/payload\\.answer/u);
+  assert.match(baseline.source,/payload\.answer/u);
   const output=obfuscateFiles(sources.map((code,index)=>({
     path:index===0?'first.js':'second.js',sourceType:'script',code
   })),{
