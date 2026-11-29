@@ -3814,9 +3814,12 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
             property.key.type==='Identifier'?property.key.name:
               staticString(property.key);
           if(field!==null&&sourceValueMembers.has(field)&&
-             !ambientSourceRoots.has(alias.name)) {
-            ambientSourceRoots.add(alias.name);
-            ambientAliasChanged=true;
+             (globals.has(target.name)||!bindingCounts.has(target.name))) {
+            ambientSourceObserved=true;
+            if(!ambientSourceRoots.has(alias.name)) {
+              ambientSourceRoots.add(alias.name);
+              ambientAliasChanged=true;
+            }
           } else if(target.type==='Identifier'&&
               (globals.has(target.name)||!bindingCounts.has(target.name))&&
               (field===null||!knownAmbientGlobalMembers.has(field))&&

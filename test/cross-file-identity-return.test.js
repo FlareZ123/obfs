@@ -127,3 +127,87 @@ test('generator function expression is outside synchronous identity proof',async
   await check('export const identity=function*(x){return x;};',
     'import {state} from "./state.mjs";import {identity} from "./util.mjs";const v=identity(state).next().value;console.log(v.secretField);',0);
 });
+
+test('cross-file property proof refuses ambient getter-backed source reads',async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-ambient-source-reader-'));
+  try {
+    await atomicWrite(path.join(dir,'host.mjs'),
+      'import fs from "node:fs";'+
+      'Object.defineProperty(globalThis,"ambientFilesystem",{value:{'+
+      'get source(){return fs.readFileSync(new URL("./state.mjs",import.meta.url),"utf8");}'+
+      '}});');
+    const cases=[
+      'const source=ambientFilesystem.source;',
+      'const source=globalThis.ambientFilesystem.source;',
+      'const root=globalThis;const filesystem=root.ambientFilesystem;const source=filesystem.source;'
+    ];
+    for(let i=0;i<cases.length;i++) {
+      const files=/** @type {import('../src/core').SourceFile[]} */([
+        {path:'state.mjs',sourceType:'module',code:'export const state={secretField:23};'},
+        {path:'main.mjs',sourceType:'module',code:
+          'import {state} from "./state.mjs";const key="secret"+"Field";'+
+          cases[i]+'console.log(JSON.stringify([source.includes(key),state.secretField]));'}
+      ]);
+      /** @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
+      async function execute(sources) {
+        for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
+        const result=spawnSync(process.execPath,['--import','./host.mjs','./main.mjs'],{
+          cwd:dir,encoding:'utf8'
+        });
+        assert.equal(result.status,0,result.stderr);
+        return result.stdout;
+      }
+      const baseline=await execute(files);
+      const output=obfuscateFiles(files,{
+        mode:'coo',seed:'agent10-ambient-source-reader-'+i,
+        closedWorld:true,strings:false,identifiers:false
+      });
+      const emitted=await execute(output.files);
+      assert.equal(output.crossFile.properties,0,
+        'Unproved ambient source readers must cancel cross-file property renaming');
+      assert.equal(emitted,baseline,
+        'Cross-file property renaming must preserve ambient getter observations');
+    }
+  } finally {
+    await fs.rm(dir,{recursive:true,force:true});
+  }
+});
+
+test('local property proof refuses ambient getter-backed reads of its own source',async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-local-ambient-source-reader-'));
+  try {
+    await atomicWrite(path.join(dir,'host.mjs'),
+      'import fs from "node:fs";'+
+      'Object.defineProperty(globalThis,"ambientFilesystem",{value:{'+
+      'get source(){return fs.readFileSync(new URL("./main.mjs",import.meta.url),"utf8");}'+
+      '}});');
+    const files=/** @type {import('../src/core').SourceFile[]} */([
+      {path:'main.mjs',sourceType:'module',code:
+        'const state={secretField:29};const key="secret"+"Field";'+
+        'const source=ambientFilesystem.source;'+
+        'console.log(JSON.stringify([source.includes(key),state.secretField]));'}
+    ]);
+    /** @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
+    async function execute(sources) {
+      for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
+      const result=spawnSync(process.execPath,['--import','./host.mjs','./main.mjs'],{
+        cwd:dir,encoding:'utf8'
+      });
+      assert.equal(result.status,0,result.stderr);
+      return result.stdout;
+    }
+    const baseline=await execute(files);
+    const output=obfuscateFiles(files,{
+      mode:'coo',seed:'agent10-local-ambient-source-reader',
+      closedWorld:true,strings:false,identifiers:false
+    });
+    const emitted=await execute(output.files);
+    const mainOutput=output.files.find(file=>file.path==='main.mjs');
+    assert.equal(mainOutput?.metrics.properties,0,
+      'Unproved ambient source readers must cancel local property renaming');
+    assert.equal(emitted,baseline,
+      'Local property renaming must preserve ambient getter observations');
+  } finally {
+    await fs.rm(dir,{recursive:true,force:true});
+  }
+});
