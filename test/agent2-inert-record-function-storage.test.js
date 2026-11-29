@@ -159,6 +159,64 @@ function executeSharedScripts(sources){
   return {answer:context.answer,source:context.observedSource};
 }
 
+
+/**
+ * Execute an ESM graph, including cycles, in a fresh Node process.
+ * @param {Array<{path:string,code:string}>} files
+ * @returns {{answer:number,before:string}}
+ */
+function executeModuleGraph(files){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'obfs-agent2-esm-record-cycle-'));
+  try{
+    for(const file of files)fs.writeFileSync(path.join(dir,file.path),file.code);
+    fs.writeFileSync(path.join(dir,'runner.mjs'),[
+      'await import("./a.mjs");',
+      'process.stdout.write(JSON.stringify({answer:globalThis.answer,before:globalThis.before})+"\\\\n");'
+    ].join('\n'));
+    const result=spawnSync(process.execPath,[path.join(dir,'runner.mjs')],{
+      cwd:dir,encoding:'utf8',timeout:15000
+    });
+    assert.equal(result.status,0,result.stderr||result.error?.message);
+    return JSON.parse(result.stdout);
+  }finally{
+    fs.rmSync(dir,{force:true,recursive:true});
+  }
+}
+
+test('private inert record survives side-effect-only ESM import cycle',()=>{
+  const sources=[
+    {
+      path:'a.mjs',sourceType:'module',code:[
+        'import "./b.mjs";',
+        'const record={__proto__:null};',
+        'const payload={answer:7,addend:9};',
+        'function hidden(input){return input+payload.answer+payload.addend;}',
+        'record.title=hidden;',
+        'globalThis.answer=hidden(1);'
+      ].join('\n')
+    },
+    {
+      path:'b.mjs',sourceType:'module',code:[
+        'import "./a.mjs";',
+        'globalThis.before=typeof globalThis.answer;'
+      ].join('\n')
+    }
+  ];
+  const baseline=executeModuleGraph(sources.map(file=>({path:file.path,code:file.code})));
+  assert.deepEqual(baseline,{answer:17,before:'undefined'});
+  const output=obfuscateFiles(sources,{
+    mode:'coo',seed:'agent2-private-record-esm-cycle',
+    closedWorld:true,identifiers:false,properties:true,strings:false
+  });
+  const emitted=executeModuleGraph(output.files.map(file=>({
+    path:file.path,code:String(file.code)
+  })));
+  assert.deepEqual(emitted,baseline);
+  const entry=output.files.find(file=>file.path==='a.mjs');
+  assert.ok(entry.metrics.properties>=2,
+    'the unexported local record must not block the closed payload owner proof');
+});
+
 test('classic sibling script source observer vetoes private-function rewrite',()=>{
   const sources=[
     [
