@@ -708,6 +708,33 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
        (value?.type==='FunctionExpression'||value?.type==='ArrowFunctionExpression'))
       callableBindings.push({name:declarator.id.name,node:value,decl:declarator.id});
   }
+  /**
+   * A local callable may be used exactly once as the target of a const-bound
+   * .bind(null) wrapper. The exported bound wrapper has native Function#toString
+   * and stable name/length/constructibility when the target binding is kept.
+   * The hostile host can still intercept bind and extract the transformed
+   * target; this admits property obfuscation but does not claim to defeat that
+   * dynamic-analysis capability.
+   * @param {{node:AstNode,parent:AstNode|null,key:string,ancestors:AstNode[]}} use
+   * @returns {boolean}
+   */
+  function isSingleBoundTargetUse(use) {
+    const member=use.parent;
+    if(member?.type!=='MemberExpression'||use.key!=='object'||
+       member.object!==use.node||member.computed||member.optional||
+       staticName(member.property)!=='bind')return false;
+    const call=parents.get(member);
+    if(call?.type!=='CallExpression'||call.callee!==member||call.optional||
+       call.arguments.length!==1||call.arguments[0].type!=='Literal'||
+       call.arguments[0].value!==null)return false;
+    const declarator=parents.get(call);
+    if(declarator?.type!=='VariableDeclarator'||declarator.init!==call||
+       declarator.id.type!=='Identifier'||bindings.get(declarator.id.name)!==1)
+      return false;
+    const declaration=parents.get(declarator);
+    return declaration?.type==='VariableDeclaration'&&declaration.kind==='const';
+  }
+
   for(const binding of callableBindings) {
     const scope=scopes.get(binding.name);
     if(!scope)continue;
@@ -725,6 +752,7 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
          !(use.parent?.type==='MemberExpression' && use.key==='property' &&
            !use.parent.computed)))continue;
     let privateValue=true;
+    let boundTargetUses=0;
     for(const use of identifierUses.get(binding.name)??[]) {
       if(use.node===binding.decl) {
         if(use.ancestors.some(ancestor=>/^Export/.test(ancestor.type)))
@@ -732,13 +760,18 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
         if(!privateValue)break;
         continue;
       }
-      if(!use.ancestors.includes(scope)||
-         use.parent?.type!=='CallExpression'||
-         use.parent.callee!==use.node||
-         use.parent.optional) {
+      if(!use.ancestors.includes(scope)) {
         privateValue=false;
         break;
       }
+      if(use.parent?.type==='CallExpression'&&
+         use.parent.callee===use.node&&!use.parent.optional)continue;
+      if(isSingleBoundTargetUse(use)) {
+        boundTargetUses++;
+        if(boundTargetUses===1)continue;
+      }
+      privateValue=false;
+      break;
     }
     if(privateValue)privateFunctionNodes.add(binding.node);
   }
