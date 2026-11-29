@@ -257,4 +257,8 @@ test('known host objects cannot silently grow custom source-reader properties',(
 test('explicitly trusted ambient property keeps a narrow formal destructure eligible',()=>{
   const source="function probe({['UNRELATED_FIXTURE']:x}){void x;}probe(globalThis);";
   assert.equal(observes(source,'module',['UNRELATED_FIXTURE']),false);
+  assert.equal(observes('document.ambientFilesystem.source;','module',['ambientFilesystem']),false);
+  assert.equal(observes(
+    'document.title;navigator.userAgent;performance.now();localStorage.getItem("k");Object.keys({x:1});Math.max(1,2);'
+  ),false);
 });
