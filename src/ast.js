@@ -3718,6 +3718,116 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
     if(literal!==null)return literal;
     return property.type==='Identifier'?verifiedKeys.get(property.name)??null:null;
   }
+
+  const sourceValueMembers=new Set([
+    'source','sourceText','scriptSource','contents','content','text','body',
+    'readText','readFile','readFileSync','readFileUtf8','getSource',
+    'getScriptSource','getResource'
+  ]);
+  const knownAmbientGlobalMembers=new Set([
+    'process','require','module','performance','document','console','Reflect',
+    'Object','JSON','Math','Number','String','Boolean','BigInt','Symbol','Array',
+    'Date','RegExp','Promise','Map','Set','WeakMap','WeakSet','ArrayBuffer',
+    'SharedArrayBuffer','DataView','Uint8Array','Int8Array','Uint8ClampedArray',
+    'Int16Array','Uint16Array','Int32Array','Uint32Array','Float32Array',
+    'Float64Array','BigInt64Array','BigUint64Array','Intl','Error','TypeError',
+    'RangeError','SyntaxError','ReferenceError','EvalError','URIError','URL',
+    'URLSearchParams','TextEncoder','TextDecoder','AbortController','AbortSignal',
+    'Buffer','setTimeout','clearTimeout','setInterval','clearInterval',
+    'queueMicrotask','structuredClone','atob','btoa','parseInt','parseFloat',
+    'isNaN','isFinite','encodeURI','decodeURI','encodeURIComponent',
+    'decodeURIComponent','navigator','location','window','self','globalThis',
+    'Worker','SharedWorker','Blob','fetch','crypto'
+  ]);
+  /** @param {AstNode|null|undefined} expression @returns {string|null} */
+  function rootIdentifier(expression) {
+    let current=expression;
+    while(current?.type==='MemberExpression')current=current.object;
+    return current?.type==='Identifier'?current.name:null;
+  }
+  /** @param {AstNode|null|undefined} expression @returns {number} */
+  function memberDepth(expression) {
+    let depth=0,current=expression;
+    while(current?.type==='MemberExpression'){depth++;current=current.object;}
+    return depth;
+  }
+  /** @param {AstNode|null|undefined} expression @returns {string|null} */
+  function firstMemberKey(expression) {
+    let current=expression;
+    while(current?.type==='MemberExpression'&&current.object?.type==='MemberExpression')
+      current=current.object;
+    if(current?.type!=='MemberExpression')return null;
+    return current.computed?knownKey(current.property):
+      current.property.type==='Identifier'?current.property.name:null;
+  }
+  function isKnownAmbientRoot(name) {
+    return globals.has(name)||requireRoots.has(name)||moduleRoots.has(name)||
+      processRoots.has(name)||performanceRoots.has(name)||documentRoots.has(name)||
+      knownAmbientGlobalMembers.has(name);
+  }
+  // Unknown globals and unknown properties extracted from global roots may be
+  // getter-backed source readers. Track aliases so later member reads are held.
+  const ambientSourceRoots=new Set();
+  let ambientSourceObserved=false;
+  let ambientAliasChanged;
+  do {
+    ambientAliasChanged=false;
+    walk(ast,(node,parent)=>{
+      const binding=node.type==='VariableDeclarator'&&node.id.type==='Identifier'?
+        node.id:node.type==='AssignmentExpression'&&node.operator==='='&&
+          node.left.type==='Identifier'?node.left:null;
+      const initial=node.type==='VariableDeclarator'?node.init:
+        node.type==='AssignmentExpression'?node.right:null;
+      if(binding&&initial?.type==='Identifier'&&
+         !bindingCounts.has(initial.name)&&!isKnownAmbientRoot(initial.name)&&
+         !ambientSourceRoots.has(binding.name)) {
+        ambientSourceRoots.add(binding.name);
+        ambientAliasChanged=true;
+      }
+      if(binding&&initial?.type==='MemberExpression') {
+        const root=rootIdentifier(initial.object);
+        const first=firstMemberKey(initial);
+        if(root&&(!isKnownAmbientRoot(root)||globals.has(root))&&
+           first!==null&&!knownAmbientGlobalMembers.has(first)&&
+           !ambientSourceRoots.has(binding.name)) {
+          ambientSourceRoots.add(binding.name);
+          ambientAliasChanged=true;
+        }
+        if(root&&sourceValueMembers.has(first??'')&&
+           !ambientSourceRoots.has(binding.name)) {
+          ambientSourceRoots.add(binding.name);
+          ambientAliasChanged=true;
+        }
+      }
+      const pattern=node.type==='VariableDeclarator'?node.id:
+        node.type==='AssignmentExpression'&&node.operator==='='?node.left:null;
+      const target=node.type==='VariableDeclarator'?node.init:
+        node.type==='AssignmentExpression'?node.right:null;
+      if(pattern?.type==='ObjectPattern'&&target?.type==='Identifier') {
+        for(const property of pattern.properties) {
+          if(property.type!=='Property')continue;
+          const alias=property.value.type==='Identifier'?property.value:
+            property.value.type==='AssignmentPattern'&&
+              property.value.left.type==='Identifier'?property.value.left:null;
+          if(!alias)continue;
+          const field=property.computed?knownKey(property.key):
+            property.key.type==='Identifier'?property.key.name:
+              staticString(property.key);
+          if(field!==null&&sourceValueMembers.has(field)&&
+             !ambientSourceRoots.has(alias.name)) {
+            ambientSourceRoots.add(alias.name);
+            ambientAliasChanged=true;
+          } else if(target.type==='Identifier'&&
+              (globals.has(target.name)||!bindingCounts.has(target.name))&&
+              (field===null||!knownAmbientGlobalMembers.has(field))&&
+              !ambientSourceRoots.has(alias.name)) {
+            ambientSourceRoots.add(alias.name);
+            ambientAliasChanged=true;
+          }
+        }
+      }
+    });
+  }while(ambientAliasChanged);
   /**
    * A simple ambient Performance root, including globalThis.performance,
    * can expose ESM byte sizes through an unknown computed method selection.
@@ -3876,8 +3986,8 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
     return argument?.type!=='ArrayExpression' ||
       mayWriteIntegrityMarkup(argument.elements);
   }
-  let observed=false;
-  walk(ast,node=>{
+  let observed=ambientSourceObserved;
+  walk(ast,(node,parent,key,ancestors)=>{
     // HTMLScriptElement.integrity can pin another published script's exact
     // response bytes even when no static HTML asset declares SRI. The target
     // may be chosen dynamically, so conservatively retain the entire group.
@@ -4026,6 +4136,20 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
     if(node.type==='MemberExpression') {
       const key=node.computed ? knownKey(node.property) :
         node.property.type==='Identifier' ? node.property.name : null;
+      const root=rootIdentifier(node.object);
+      const depth=memberDepth(node);
+      const first=firstMemberKey(node);
+      if(key!==null&&sourceValueMembers.has(key)&&root!==null&&
+         (isKnownAmbientRoot(root)||!bindingCounts.has(root)))observed=true;
+      if(node.object.type==='Identifier'&&ambientSourceRoots.has(node.object.name))
+        observed=true;
+      if(root!==null&&!bindingCounts.has(root)&&!isKnownAmbientRoot(root)&&
+         (key!==null||node.computed))observed=true;
+      if(root!==null&&globals.has(root)&&depth>=2&&first!==null&&
+         !knownAmbientGlobalMembers.has(first)&&
+         (sourceValueMembers.has(key??'')||
+          parent?.type==='MemberExpression'&&parent.object===node||
+          parent?.type==='CallExpression'&&parent.callee===node))observed=true;
       if(key!==null && (browserReaders.has(key) ||
         ['getBuiltinModule','createRequire','require'].includes(key)) ||
          key===null && node.computed &&
