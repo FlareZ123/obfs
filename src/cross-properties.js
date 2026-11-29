@@ -881,9 +881,10 @@ function stableDirectOwnerReflection(modules) {
  * @param {{file:SourceFile,ast:AstNode,bindings:Map<string,number>}} module
  * @param {AstNode} member
  * @param {AstNode[]} ancestors
+ * @param {Set<string>} [trustedAmbientGlobals]
  * @returns {boolean}
  */
-function safeClosedCallerRecordRead(modules,module,member,ancestors) {
+function safeClosedCallerRecordRead(modules,module,member,ancestors,trustedAmbientGlobals=new Set()) {
   if(member.type!=='MemberExpression' || member.object.type!=='Identifier' ||
       member.property.type!=='Identifier')return false;
   // The own-record proof trusts these direct native reflection reads. An
@@ -2352,7 +2353,7 @@ function renameCrossFileProperties(files,seed,trustedAmbientGlobals=new Set()) {
         // defeating the static-only consumer proof. Primitive literal keys
         // cannot become the string "constructor" via ToPropertyKey.
         if(node.computed && name===null && !primitiveInertKey(node.property) &&
-            !safeClosedCallerRecordRead(modules,module,node,ancestors))ambiguous=true;
+            !safeClosedCallerRecordRead(modules,module,node,ancestors,trustedAmbientGlobals))ambiguous=true;
       }
       // A Node ESM file can acquire a CommonJS require function without using
       // ImportExpression or a static import from the target. This is another
