@@ -175,10 +175,9 @@ function emitCompactAffineBody(steps,parameter,entropy){
   const mask=createHash('sha256').update(entropy).update('\0')
     .update('compact/offset').digest().readInt32LE(0);
   // Keep the seed-diversified additive shares as a literal-only expression.
-  // Their exact sum is a small integer, so an optimizing engine can fold the
-  // inner addition and leave one hot-path addition plus the final ToInt32.
-  // This is a performance optimization, not a secrecy boundary: both shares
-  // are public and an attacker can add them without executing the program.
+  // V8 folds this sum, but the previous temporary form can optimize to the
+  // same hot-path arithmetic. This is a source-size experiment, not a
+  // guaranteed runtime speedup or secrecy boundary: both shares are public.
   return '{return ('+parameter+'+('+mask+'+('+String(total-mask)+')))|0;}';
 }
 

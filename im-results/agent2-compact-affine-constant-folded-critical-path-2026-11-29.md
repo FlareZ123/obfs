@@ -12,7 +12,7 @@ The previous compact emitter materialized an intermediate local and then added i
 return (normalized + (mask + (total - mask))) | 0;
 ```
 
-Here `mask` is a signed 32-bit literal and `total` is the bounded sum of the selected affine steps. The expression `mask + (total - mask)` is exactly `total`; it is structured so the optimizing runtime can fold the literal-only subexpression, leaving one addition on the hot path. Timing results are consistent with that explanation, but no V8 optimized-code disassembly was captured, so the exact machine-code reduction remains a hypothesis to verify. The source-only recovery parser evaluates the same literal expression and reconstructs the exact `total`.
+Here `mask` is a signed 32-bit literal and `total` is the bounded sum of the selected affine steps. The expression `mask + (total - mask)` is exactly `total`; both the new literal-share form and the previous temporary form can be folded by an optimizing runtime. The Node 22.23.4 probe below shows the two minimal forms produce the same optimized code size and hot-path arithmetic sequence. The rewrite therefore has no demonstrated hot-path instruction reduction; its proven difference in this fixture is smaller generated source. The source-only recovery parser evaluates the literal expression and reconstructs the exact `total`.
 
 The old-run and new-run base blobs for `src/affine-native.js` were identical before this patch. The resident worker and app harness files were also identical. The 3-warmup old/new comparison therefore isolates the emitter change within the same fixture and harness; later runs additionally vary warmup policy to investigate JIT tier-up.
 
@@ -51,7 +51,9 @@ The earlier compact implementation was measured in run `46198477775`; the new em
 | Linux | 2.736x | 2.274x | 4 / 4 | 2.002x | 2.002x | 3 / 3 |
 | Windows | 2.603x | 2.603x | 8 / 8 | 2.080x | 2.091x | 3 / 3 |
 
-The new emitter materially improves the 400m median path and reduces strict breaches, but the three-warmup profile is not a strict pass. At 200m, Linux improves from 2.269x to 1.834x with no strict breach; Windows moves from 1.727x to 2.128x and has two CPU-only strict breaches. This shorter workload is more sensitive to tiering and measurement variance.
+The new-emitter run has lower observed 400m ratios and fewer strict breaches in this 13-pair comparison, but the optimized-code probe does not support attributing this to fewer hot-path instructions. The timing difference remains unexplained; source-size reduction is the established change. At 200m, Linux improves from 2.269x to 1.834x with no strict breach; Windows moves from 1.727x to 2.128x and has two CPU-only strict breaches. This shorter workload is more sensitive to tiering and measurement variance.
+
+The timing table is an observed run-to-run comparison, not proof that the source rewrite caused the measured difference. The Node 22.23.4 optimized-code probe below shows identical optimized code size and hot-path arithmetic for the old and new expression forms; treat the timing delta as unexplained until an old/new 51-pair comparison and full generated-module disassembly isolate it.
 
 ## Run 24: compact SNO results
 
@@ -106,6 +108,19 @@ Run 24's served Chrome 158 test:
 
 The browser result is strong compatibility/performance evidence for this arithmetic fixture. The reconstructed source is dramatically smaller than both the published output and the original, which demonstrates that the transformation is readily statically reconstructable.
 
+## V8 optimized-code probe
+
+Run 26 captured the minimal old/new expression comparison on the same pinned Node `v22.23.4` used by the resident workflow:
+
+- Workflow: https://github.com/FlareZ123/obfs/actions/runs/46209892923
+- Probe source commit: `a9c62770b1ee674c13e6e7882b62539b92f4b988`
+- Artifact: `15289930184` (`sha256:ff1e52cf709f823bb59886ae40b38d11eec59687dfc3711f45c3254755d87800`)
+- Probe script: `sims/compact-affine-opt-code-probe.cjs`
+- Result: `OPT_CODE_PROBE_OK`; old/new semantic parity held over 1,000,000 inputs.
+- Both `oldF` and `newF` compiled with TurboFan to 180-byte optimized code. Their hot arithmetic path contains the same `addl rdx,0x243` operation for each parity branch. Remaining differences are source/deoptimization metadata and relocation details, not an extra hot-path arithmetic instruction.
+
+This is a minimal two-branch reproduction of the emitter expressions, not a disassembly of the full generated module. It nevertheless falsifies the simple claim that removing the temporary necessarily removes one runtime addition: V8 already folds the old temporary form. The 3-warmup timing delta above is therefore not causally explained by fewer arithmetic instructions. The new output is smaller (1,426 bytes vs the previous 1,702-byte fixture), but runtime-speed improvement from this syntax change is unproven.
+
 ## Security assessment
 
 This change is a hot-path performance optimization only. It does not establish:
@@ -121,7 +136,7 @@ The source-only recovery tool recovers the exact arithmetic delta. The compact e
 ## Next work
 
 1. Keep this branch as a performance donor, not a release candidate.
-2. Capture V8 optimized-code / `--trace-opt` evidence to verify the constant-folding mechanism, then continue investigating the 200m strict CPU/wall tail with process/GC/JIT diagnostics; the 51-pair 400m result is clean but does not prove a rare-tail bound below 1%.
+2. Compare old/new 51-pair runs and full generated-module disassembly before attributing any runtime delta to the emitter rewrite; continue investigating the 200m strict CPU/wall tail with process/GC/JIT diagnostics. The 51-pair 400m result is clean but does not prove a rare-tail bound below 1%.
 3. Compare against the actual target service and an equal-trust minified control, not only this synthetic arithmetic fixture.
 4. Add genuine resistance (e.g. a verified interprocedural/encoded representation or another justified technique) only if it preserves the measured budget.
 5. Retain the source-only recovery test as a mandatory negative security control for future compact emitters.
