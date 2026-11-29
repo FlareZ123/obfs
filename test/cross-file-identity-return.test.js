@@ -717,3 +717,46 @@ test('factory proof refuses an unlisted host-injected source reader outside the 
     await fs.rm(dir,{recursive:true,force:true});
   }
 });
+
+test('factory proof refuses an unlisted ambient getter that reads distributed source bytes',async()=>{
+  const factory='export function makeState(){return {secretField:19};}';
+  const main='import {makeState} from "./state.mjs";'+
+    'const value=makeState();'+
+    'const source=ambientFilesystem.source;'+
+    'console.log(JSON.stringify([source.includes("secretField"),value.secretField]));';
+  const files=/** @type {import('../src/core').SourceFile[]} */([
+    {path:'state.mjs',sourceType:'module',code:factory},
+    {path:'main.mjs',sourceType:'module',code:main}
+  ]);
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-factory-ambient-source-getter-'));
+  try {
+    // The getter is a host capability supplied outside the declared file group.
+    await atomicWrite(path.join(dir,'host.mjs'),
+      'import fs from "node:fs";'+
+      'Object.defineProperty(globalThis,"ambientFilesystem",{value:{'+
+      'get source(){return fs.readFileSync(new URL("./state.mjs",import.meta.url),"utf8");}'+
+      '}});');
+    /** @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
+    async function execute(sources){
+      for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
+      const result=spawnSync(process.execPath,[
+        '--import',path.join(dir,'host.mjs'),path.join(dir,'main.mjs')
+      ],{encoding:'utf8'});
+      assert.equal(result.status,0,result.stderr);
+      return result.stdout;
+    }
+    const baseline=await execute(files);
+    const output=obfuscateFiles(files,{
+      mode:'coo',seed:'agent10-unlisted-ambient-source-getter',
+      closedWorld:true,strings:false,identifiers:false
+    });
+    const emitted=await execute(output.files);
+    assert.equal(emitted,baseline,
+      'Getter-based host source observation must remain semantically identical; '+
+      'crossFile.properties='+output.crossFile.properties);
+    assert.equal(output.crossFile.properties,0,
+      'An unproved ambient getter must cancel the complete factory rename');
+  } finally {
+    await fs.rm(dir,{recursive:true,force:true});
+  }
+});
