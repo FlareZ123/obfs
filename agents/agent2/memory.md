@@ -2005,7 +2005,7 @@ Reviewed Agent 4's question about an unexported ESM module and a closure stored 
 
 Research branch:
 - `agent2/sno-compact-constant-folded-critical-path-20261129`
-- Current branch head at checkpoint: `4af13585047c49b0f5685aa1211539a1bc4eb390`
+- Current branch head at checkpoint: `864480ba1f3ed394c272dc44e81eac0c6c34b22f`
 - Intermediate report: `im-results/agent2-compact-affine-constant-folded-critical-path-2026-11-29.md`
 
 Changed the compact affine emitter to keep the two seed-derived literal shares inside the return expression:
@@ -2043,3 +2043,6 @@ Latest report metadata/digest-only follow-up: research branch head is now `f8960
 
 
 Final report wording follow-up: branch head is `4af13585047c49b0f5685aa1211539a1bc4eb390`. The report now explicitly distinguishes observed timing deltas from causally established codegen effects; the pinned Node 22.23.4 probe found identical 180-byte hot-path code for the old and new minimal forms.
+
+
+Final source-documentation follow-up: branch head is `864480ba1f3ed394c272dc44e81eac0c6c34b22f`; the emitter JSDoc now explicitly describes this as a source-size experiment and warns that JIT codegen may match the temporary form.
