@@ -317,3 +317,31 @@ test('cross-module formal analysis retains explicitly trusted ambient positive y
     1,false,['secretField']
   );
 });
+
+
+test('aliased built-in root wrappers still veto ambient source rewriting',async()=>{
+  const unused='export const unused=0;';
+  const variants=[
+    ['aliased Proxy constructor',
+      'const ProxyCtor=Proxy;const root=new ProxyCtor(globalThis,{});const source=root.ambientFilesystem.source;'],
+    ['aliased Object.create',
+      'const create=Object.create;const root=create(globalThis);const source=root.ambientFilesystem.source;'],
+    ['destructured Object.assign',
+      'const {assign}=Object;const copy=assign({},globalThis);const source=copy.ambientFilesystem.source;'],
+    ['Reflect.get Object.assign',
+      'const assign=Reflect.get(Object,"assign");const copy=assign({},globalThis);const source=copy.ambientFilesystem.source;'],
+    ['destructured Object.setPrototypeOf',
+      'const {setPrototypeOf}=Object;const root={};setPrototypeOf(root,globalThis);const source=root.ambientFilesystem.source;'],
+    ['destructured Reflect.setPrototypeOf',
+      'const {setPrototypeOf}=Reflect;const root={};setPrototypeOf(root,globalThis);const source=root.ambientFilesystem.source;'],
+    ['aliased Reflect.apply',
+      'function read(root){return root.ambientFilesystem.source;}const {apply}=Reflect;const source=apply(read,null,[globalThis]);'],
+    ['Function.bind root argument',
+      'function read(root){return root.ambientFilesystem.source;}const source=read.bind(null,globalThis)();']
+  ];
+  for(const [label,body] of variants) {
+    const main='import {state} from "./state.mjs";'+body+
+      'console.log(JSON.stringify([source.includes("secretField"),state.secretField]));';
+    await checkCrossModuleSource(unused,main,0,true);
+  }
+});
