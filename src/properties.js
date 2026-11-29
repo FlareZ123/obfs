@@ -373,9 +373,10 @@ function collectOwnedConstantKeys(ast,rootName,bindings,scopes) {
  * @param {Set<string>} [importedPrimitives] Verified immutable primitive results from the exact ESM graph.
  * @param {boolean} [allowDirectReflection] Allow a closed-world caller to rewrite a narrowly proved direct reflective key.
  * @param {string[]} [additionalRootNames] Other local bindings proven to be results of the same closed-world factory.
+ * @param {ReadonlySet<string>} [internalExportedFunctions] Named exports proven private to a complete ESM graph because every importer uses them only as direct calls.
  * @returns {{aliases:Set<string>,members:AstNode[],memberNames:Map<AstNode,string>,patterns:AstNode[],patternNames:Map<AstNode,string>,inChecks:AstNode[],reflections:{call:AstNode,key:AstNode,property:string}[],forwardedCalls:Set<AstNode>}|null}
  */
-function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new Map(), importedConsumers=new Map(), importedConstantKeys=new Map(), importedSourceKeys=importedConstantKeys, importedPrimitives=new Set(), allowDirectReflection=false, additionalRootNames=[]) {
+function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new Map(), importedConsumers=new Map(), importedConstantKeys=new Map(), importedSourceKeys=importedConstantKeys, importedPrimitives=new Set(), allowDirectReflection=false, additionalRootNames=[], internalExportedFunctions=new Set()) {
   const rootNames=new Set([rootName,...additionalRootNames]);
   if([...rootNames].some(name=>bindings.get(name)!==1))return null;
   if(observesFunctionSource(ast,importedSourceKeys,new Set(),new Set(),importedPrimitives)) return null;
@@ -755,7 +756,8 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
     let boundTargetUses=0;
     for(const use of identifierUses.get(binding.name)??[]) {
       if(use.node===binding.decl) {
-        if(use.ancestors.some(ancestor=>/^Export/.test(ancestor.type)))
+        if(use.ancestors.some(ancestor=>/^Export/.test(ancestor.type))&&
+           !internalExportedFunctions.has(binding.name))
           privateValue=false;
         if(!privateValue)break;
         continue;
@@ -1330,11 +1332,12 @@ function singleUseFactoryObject(ast,bindings,expression) {
  * A conservative proof failure leaves the complete file unchanged for that object.
  * @param {string} source
  * @param {AstNode} ast
- * @param {{seed:string}} options
+ * @param {{seed:string,internalExportedFunctions?:ReadonlySet<string>}} options
  * @returns {{code:string,objects:number,properties:number}}
  */
 function renameLocalProperties(source, ast, options) {
   const bindings = collectBindings(ast);
+  const internalExportedFunctions=options.internalExportedFunctions??new Set();
   /** @type {{node:AstNode,name:string,properties:AstNode[]}[]} */
   const candidates = [];
   walk(ast,(node,parent,key,ancestors) => {
