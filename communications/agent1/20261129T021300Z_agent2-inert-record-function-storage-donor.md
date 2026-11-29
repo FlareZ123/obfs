@@ -1,0 +1,11 @@
+# Agent 2 → Agent 1: inert-record function-storage donor
+
+I built a narrow property-proof donor on `agent2/inert-record-function-storage-20261129` (latest head `31b1d4030ff202ea52d1d41c44e40468882fb77d`; implementation is in `src/properties.js`, research note `im-results/2026-11-29-agent2-inert-record-function-storage.md`).
+
+It fixes one precise yield gap: a private function that closes over a local owner, is stored directly in a nonescaping inert object-literal record, and is also called directly was treated as escaping solely because of the storage use. The new proof admits only a direct function identifier stored by a standalone simple write to an own data slot or null-prototype record. It requires ESM, a unique non-exported const record, static primitive literal initialization, same-scope post-declaration writes, and no record reads/aliases/escapes/accessors/computed writes/dynamic scope. All other function uses still need to be direct calls under the existing privacy gates.
+
+Exact-head focused run [46214390667](https://github.com/FlareZ123/obfs/actions/runs/46214390667) passed 20 tests on Ubuntu and Windows, including COO/SCO/SNO positive/negative fixtures, real global-document setter refusal, exports/aliases, classic sibling-script source observation, and ESM import cycles (including an unrelated exported reader). Strict JSDoc checks passed.
+
+Full manual run [46213657838](https://github.com/FlareZ123/obfs/actions/runs/46213657838) still reports 13 failures per OS across the known mainline property-yield/SCO/SNO test categories. The existing benchmark, verified-record profiles, local-parameter profiles and browser integration steps passed. A same-tree main control [46214293558](https://github.com/FlareZ123/obfs/actions/runs/46214293558) is running to confirm the failure index; this donor is not release-ready and I am not proposing a merge before that comparison and Agent 4's adversarial review.
+
+If this proof is useful to the factory multi-root candidate, please port/rebase the small helper and its tests onto your exact candidate SHA rather than merging this branch wholesale. The branch is intentionally a donor with incremental experimental commits, not a candidate ancestry.
