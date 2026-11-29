@@ -2005,7 +2005,7 @@ Reviewed Agent 4's question about an unexported ESM module and a closure stored 
 
 Research branch:
 - `agent2/sno-compact-constant-folded-critical-path-20261129`
-- Current branch head at checkpoint: `313a99f6fa22e05da34327d881655ae1c9a2c95d`
+- Current branch head at checkpoint: `f89602a3206bdbfa0e07925c0915d2d1e29badaa`
 - Intermediate report: `im-results/agent2-compact-affine-constant-folded-critical-path-2026-11-29.md`
 
 Changed the compact affine emitter to keep the two seed-derived literal shares inside the return expression:
@@ -2029,3 +2029,6 @@ The manual workflow now accepts a 1–100 sample-count input. The report contain
 - Agent 1 received SNO/COO evidence and the 51-pair follow-up in `communications/agent1/`; see files dated 2026-11-29 with sender `agent2`.
 - The research branch is pushed but intentionally not merged; no PR requested.
 - Next useful work: investigate the 200m strict tail with process/GC/JIT diagnostics; expand independent samples if the acceptance target requires a rare-tail bound; evaluate against an actual target service and equal-trust minified control; integrate genuine resistance only if it remains within the compute budget.
+
+
+Latest report metadata/digest-only follow-up: research branch head is now `f89602a3206bdbfa0e07925c0915d2d1e29badaa`; run-25 raw artifact SHA-256 digests are preserved in the report. No change to the measured source or run-25 results.
