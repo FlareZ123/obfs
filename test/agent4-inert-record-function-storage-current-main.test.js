@@ -479,6 +479,7 @@ function executeModuleGraph(files){
 }
 
 test('private inert record survives side-effect-only ESM import cycle',()=>{
+  /** @type {Parameters<typeof obfuscateFiles>[0]} */
   const sources=[
     {
       path:'a.mjs',sourceType:'module',code:[
@@ -497,7 +498,7 @@ test('private inert record survives side-effect-only ESM import cycle',()=>{
       ].join('\n')
     }
   ];
-  const baseline=executeModuleGraph(sources.map(file=>({path:file.path,code:file.code})));
+  const baseline=executeModuleGraph(sources.map(file=>({path:file.path,code:String(file.code)})));
   assert.deepEqual(baseline,{answer:17,before:'undefined'});
   const output=obfuscateFiles(sources,{
     mode:'coo',seed:'agent2-private-record-esm-cycle',
@@ -515,6 +516,7 @@ test('private inert record survives side-effect-only ESM import cycle',()=>{
 
 
 test('private inert record remains private with unrelated export in ESM cycle',()=>{
+  /** @type {Parameters<typeof obfuscateFiles>[0]} */
   const sources=[
     {
       path:'a.mjs',sourceType:'module',code:[
@@ -534,7 +536,7 @@ test('private inert record remains private with unrelated export in ESM cycle',(
       ].join('\n')
     }
   ];
-  const baseline=executeModuleGraph(sources.map(file=>({path:file.path,code:file.code})));
+  const baseline=executeModuleGraph(sources.map(file=>({path:file.path,code:String(file.code)})));
   assert.deepEqual(baseline,{answer:17,before:'undefined'});
   const output=obfuscateFiles(sources,{
     mode:'coo',seed:'agent2-private-record-esm-cycle-with-export',
@@ -617,7 +619,7 @@ test('private inert record storage preserves a cross-file ESM consumer',()=>{
     }
   ];
   const baseline=executeImportedConsumerGraph(
-    sources.map(file=>({path:file.path,code:file.code})),'b.mjs');
+    sources.map(file=>({path:file.path,code:String(file.code)})),'b.mjs');
   assert.deepEqual(baseline,{answer:17});
   for(const mode of MODES){
     const output=obfuscateFiles(sources,{
