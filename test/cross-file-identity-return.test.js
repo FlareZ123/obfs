@@ -644,3 +644,35 @@ test('factory proof refuses a case-folded import alias to an in-group exporter',
   assert.equal(output.crossFile.properties,0,
     'Portable path aliases must not be omitted from the closed-world importer inventory');
 });
+
+test('factory importer inventory rejects ambiguous URL and filesystem path aliases even beside a canonical importer',()=>{
+  const aliases=[
+    './state.mjs?variant=1',
+    './state.mjs#variant',
+    './%73tate.mjs',
+    './%2e%2e/state.mjs',
+    './a\\\\..\\\\state.mjs',
+    './a/./../state.mjs/.',
+    './a//../state.mjs',
+    './a/.\\t/../state.mjs',
+    './state.mjs.',
+    './STATE~1.MJS'
+  ];
+  for(const specifier of aliases){
+    const files=/** @type {import('../src/core').SourceFile[]} */([
+      {path:'state.mjs',sourceType:'module',
+        code:'export function makeState(){return {secretField:17};}'},
+      {path:'canonical.mjs',sourceType:'module',
+        code:'import {makeState} from "./state.mjs";const value=makeState();console.log(value.secretField);'},
+      {path:'alias.mjs',sourceType:'module',
+        code:'import {makeState} from '+JSON.stringify(specifier)+
+          ';const value=makeState();console.log(value.secretField);'}
+    ]);
+    const output=obfuscateFiles(files,{
+      mode:'coo',seed:'factory-ambiguous-path-'+specifier,
+      closedWorld:true,strings:false,identifiers:false
+    });
+    assert.equal(output.crossFile.properties,0,
+      'Ambiguous path alias must cancel the complete cross-file proof: '+JSON.stringify(specifier));
+  }
+});
