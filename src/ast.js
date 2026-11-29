@@ -3491,7 +3491,7 @@ const knownAmbientIdentifiers=new Set([
  *   isBound:(name:string,ancestors:AstNode[])=>boolean,
  *   resolveBinding:(name:string,ancestors:AstNode[])=>AstNode|null,
  *   declarationScope:(kind:string,ancestors:AstNode[])=>AstNode,
- *   isReference:(node:AstNode,parent:AstNode|null,key:string|null)=>boolean
+ *   isReference:(node:AstNode,parent:AstNode|null,key:string|null,ancestors:AstNode[])=>boolean
  * }}
  */
 function createLexicalBindingResolver(ast) {
@@ -3600,7 +3600,7 @@ function createLexicalBindingResolver(ast) {
    * @param {string|null} key
    * @returns {boolean}
    */
-  function isGrammarIdentifier(parent,key) {
+  function isGrammarIdentifier(parent,key,ancestors) {
     if(!parent)return false;
     if(parent.type==='MetaProperty')return true;
     if(parent.type==='MemberExpression'&&key==='property'&&!parent.computed)return true;
@@ -3608,6 +3608,8 @@ function createLexicalBindingResolver(ast) {
        key==='key'&&!parent.computed)return true;
     if(parent.type==='ImportSpecifier'&&key==='imported')return true;
     if(parent.type==='ExportSpecifier'&&key==='exported')return true;
+    if(parent.type==='ExportSpecifier'&&key==='local'&&
+       ancestors.some(ancestor=>ancestor.type==='ExportNamedDeclaration'&&ancestor.source))return true;
     if(parent.type==='ImportAttribute'&&key==='key')return true;
     if(['LabeledStatement','BreakStatement','ContinueStatement'].includes(parent.type)&&
        key==='label')return true;
@@ -3648,9 +3650,9 @@ function createLexicalBindingResolver(ast) {
    * @param {string|null} key
    * @returns {boolean}
    */
-  function isReference(node,parent,key) {
+  function isReference(node,parent,key,ancestors) {
     return node.type==='Identifier'&&!bindingIdentifiers.has(node)&&
-      !isGrammarIdentifier(parent,key);
+      !isGrammarIdentifier(parent,key,ancestors);
   }
   return {isBound,resolveBinding,declarationScope,isReference};
 }
@@ -4165,7 +4167,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
   }
   let observed=false;
   walk(ast,(node,parent,key,ancestors)=>{
-    if(lexical.isReference(node,parent,key)&&!lexical.isBound(node.name,ancestors)&&
+    if(lexical.isReference(node,parent,key,ancestors)&&!lexical.isBound(node.name,ancestors)&&
        !isKnownAmbientName(node.name))observed=true;
     if(node.type==='WithStatement'||node.type==='CallExpression'&&
        node.callee.type==='Identifier'&&node.callee.name==='eval')observed=true;
