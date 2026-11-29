@@ -129,6 +129,21 @@ const variants=[
     answer:17
   },
   {
+    name:'real-global-document-sink-still-vetoes-storage',
+    source:[
+      'globalThis.document={};',
+      'const record={__proto__:null};',
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'record.title=hidden;',
+      'globalThis.document.title=hidden;',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:true,
+    shouldRename:false,
+    answer:17
+  },
+  {
     name:'inherited-title-setter-is-source-observer',
     source:[
       'const record={};',
