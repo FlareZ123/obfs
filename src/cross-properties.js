@@ -3428,7 +3428,7 @@ let hasDynamicImport=false;
         const proof=proveLocalObject(importer.ast,alias,importer.bindings,
           importedIdentities.get(importerName),undefined,importedKeys,
           verifiedStrings.get(importerName),verifiedPrimitives.get(importerName),
-          allowDirectReflection);
+          allowDirectReflection,[],internalExportedCallables.get(importerName));
         if(!proof) {
           failed=true;
           break;
