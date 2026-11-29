@@ -122,7 +122,7 @@ jobs:
         env:
           CHROMIUM_BIN: google-chrome
         run: node test/clone-source-browser.js
-      - name: Demonstrate hostile browser interception of a bound private function target
+      - name: Verify bind interception sees only the source-stable wrapper
         env:
           CHROMIUM_BIN: google-chrome
         run: node test/bound-runtime-interception-browser.js
