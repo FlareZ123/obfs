@@ -470,6 +470,18 @@ function collectOwnedConstantKeys(ast,rootName,bindings,scopes) {
  */
 const privateRecordFunctionStorageCache=new WeakMap();
 
+/**
+ * Certify function values stored only in a fresh, unexported ESM record whose
+ * every later use is a standalone write to an own data slot or null-prototype
+ * slot. The function-value use is separately checked against its own lexical
+ * binding scope before it can count as private.
+ * @param {AstNode} ast
+ * @param {Map<string,number>} bindings
+ * @param {Map<string,AstNode>} scopes
+ * @param {WeakMap<AstNode,AstNode>} parents
+ * @param {Map<string,{node:AstNode,parent:AstNode|null,key:string|null,ancestors:AstNode[],order:number}[]>} identifierUses
+ * @returns {Set<AstNode>}
+ */
 function collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,identifierUses) {
   const cached=privateRecordFunctionStorageCache.get(ast);
   if(cached)return cached;
@@ -583,6 +595,22 @@ function collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,i
 }
 
 
+/**
+ * Prove that a local object can be renamed without changing its observable
+ * behavior. Imported maps carry cross-file proof facts from the closed-world
+ * analysis; the booleans gate reflection and exported-reader extensions.
+ * @param {AstNode} ast
+ * @param {string} rootName
+ * @param {Map<string,any>} [importedIdentityFunctions]
+ * @param {Map<string,any>} [importedConsumers]
+ * @param {Map<string,any>} [importedConstantKeys]
+ * @param {Map<string,any>} [importedSourceKeys]
+ * @param {Set<string>} [importedPrimitives]
+ * @param {boolean} [allowDirectReflection]
+ * @param {string[]} [additionalRootNames]
+ * @param {boolean} [allowExportedClosureReaders]
+ * @param {boolean} [allowBoundFunctionTargets]
+ */
 function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new Map(), importedConsumers=new Map(), importedConstantKeys=new Map(), importedSourceKeys=importedConstantKeys, importedPrimitives=new Set(), allowDirectReflection=false, additionalRootNames=[], allowExportedClosureReaders=false, allowBoundFunctionTargets=false) {
   const rootNames=new Set([rootName,...additionalRootNames]);
   if([...rootNames].some(name=>bindings.get(name)!==1))return null;
