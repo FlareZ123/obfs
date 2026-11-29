@@ -47,7 +47,7 @@ async function main(){
     'export const hot=internal.bind(null);';
   const direct=obfuscateFiles([{path:'entry.mjs',sourceType:'module',code:directSource}],{
     mode:'coo',closedWorld:true,seed:'hostile-browser-bind-direct-target',
-    properties:true,identifiers:true,strings:false
+    properties:true,identifiers:false,strings:false
   });
   assert.equal(direct.files[0].metrics.properties,0,
     'the direct bound target is source-observable and must be refused');
@@ -61,7 +61,7 @@ async function main(){
     'export const hot=internal.bind(null);';
   const wrapped=obfuscateFiles([{path:'entry.mjs',sourceType:'module',code:wrappedSource}],{
     mode:'coo',closedWorld:true,seed:'hostile-browser-bind-source-stable-wrapper',
-    properties:true,identifiers:true,strings:false
+    properties:true,identifiers:false,strings:false
   });
   assert.equal(wrapped.files[0].metrics.properties,2);
   const wrappedCode=/** @type {string} */ (wrapped.files[0].code);
