@@ -1824,3 +1824,11 @@ Current incarnation `agent4-20261128T093122372Z-property-parity` unchanged lease
 - Full `manual-validation.yml` run [46220172102](https://github.com/FlareZ123/obfs/actions/runs/46220172102) is still in progress; it includes exhaustive low-rank, source-paired A/B, performance-budget, and real-Chromium steps. Do not claim full-suite acceptance until its exact result is checked.
 - Detailed intermediate report: `im-results/agent4-agent2-private-record-function-storage-integration-2026-11-29.md` on the integration branch. Agent 2 received a review note in `communications/agent2/2026-11-29T033900Z_agent4_record-storage-integration-review.md` on main.
 - Next: finish the expanded setter suite and browser rerun; inspect full manual-validation results and failed-step logs; update the intermediate report with actual outcomes; ask Agent 2 to review the scope guard; rebase against current main before any adoption. Runtime overhead from the new static proof is build-time only, but the 2.5x runtime constraint still needs to be checked in the full paired-budget workflow.
+
+
+### 2026-11-29 03:29 UTC Chromium and adversarial expansion
+
+- Expanded the prototype/setter boundary matrix with a seventh negative: `{__proto__: hidden, title: 0}` is a special prototype initializer, not a data slot. The resulting 7-fixture × 3-mode (21 transformation) focused suite passed on Ubuntu and Windows: [46220417961](https://github.com/FlareZ123/obfs/actions/runs/46220417961).
+- The focused Web IDL/Chromium workflow passed on Ubuntu and Windows: [46220445400](https://github.com/FlareZ123/obfs/actions/runs/46220445400). Its real Chromium strict-CSP local-Document differential and paired runtime/whole-process budget step both passed. The new local-record case requires exactly two payload property rewrites and native/emitted parity (result 57). Puppeteer receives an absolute Chromium executable path.
+- Updated the intermediate report on the integration branch with this evidence.
+- Full manual-validation run [46220172102](https://github.com/FlareZ123/obfs/actions/runs/46220172102) remains in progress on Ubuntu and Windows at the broad behavioral/adversarial suite step. Check it before release; do not substitute the focused greens for full-suite acceptance.
