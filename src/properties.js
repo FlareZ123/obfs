@@ -804,10 +804,10 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
   }
 
   // Source privacy is broader than the identity/consumer summaries above:
-  // any uniquely bound function value used only as a direct call is private
-  // even when its body does not return an identity or a simple parameter read.
-  // Conversely, a value stored, returned, exported, or passed elsewhere can
-  // expose its original body through Function#toString.
+  // a uniquely bound function used only as a direct call is private even when
+  // its body does not return an identity or a simple parameter read. The only
+  // additional value use admitted below is a separately certified inert-ESM
+  // record store; other storage, returns, exports, and passes can expose source.
   const privateFunctionNodes=new Set(directInvokedArrows);
   const privateRecordFunctionStorageValues=
     collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,identifierUses);
