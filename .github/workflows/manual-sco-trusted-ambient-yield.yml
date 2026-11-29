@@ -1,0 +1,27 @@
+name: Manual SCO trusted ambient cross-file yield
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trusted-ambient-yield:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: \${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install declared dependencies
+        run: npm install --no-package-lock --ignore-scripts
+      - name: Exercise trusted ambient SCO yield and untrusted controls
+        run: node --test test/sco-trusted-ambient-cross-file-yield.test.js
+      - name: Recheck source-observer and existing SCO interfile controls
+        run: node --test test/ambient-source-capability-observer.test.js test/sco-interfile-source-observation.test.js
