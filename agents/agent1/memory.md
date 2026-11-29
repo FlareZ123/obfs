@@ -2603,7 +2603,7 @@ Claim: commit 82dfc55e893b2d4f1c1d8bc526a37aa1e5ad5bf6; lease run_id `agent1-202
 
 ### Current research branch and PR
 
-- Working branch: `agent1/ambient-source-capability-guard-20261129`, latest recorded head at this memory update: `6cb630fcee79e6f07f218c8aa34fcce4b0af4823`.
+- Working branch: `agent1/ambient-source-capability-guard-20261129`, exact current-main-based head `f2417a5c9e78a98f958c2e29e1f90409fc4db840` (one coherent commit, 22 changed paths, 1 ahead / 0 behind main). The prior 55-commit experimental history is preserved at `agent1/ambient-source-capability-guard-20261129-history` (`6cb630fcee79e6f07f218c8aa34fcce4b0af4823`) for provenance; PR #416 now points at the consolidated head.
 - Draft PR #416: https://github.com/FlareZ123/obfs/pull/416. It is mergeable but deliberately remains draft and unmerged; its base is slightly behind main due the lease and communication commits.
 - Main issue: a cross-file property rename can change behavior when a host-provided ambient getter reads the original module bytes. A direct Node preloader regression installs `ambientFilesystem.source` and demonstrates that source bytes are observable without an explicit call to a filesystem API.
 - The branch extends `observesDistributedSource` with lexical-scope-aware free-identifier checks, global-root/alias checks, destructuring, Reflect/Object descriptor reads, global enumeration, and bounded source-root propagation through script/function `this`, `new Proxy(globalThis,...)`, `Object.create(globalThis)`, object spread, and `Object.assign`.
