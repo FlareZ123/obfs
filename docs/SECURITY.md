@@ -274,16 +274,30 @@ outputs remain the same. Keep such a public wrapper's body unchanged and
 perform private field reads in a module-local helper when the application's
 declared entry contract allows that separation.
 
-The local property proof treats callable source as observable behavior. It
-admits body-local field edits only when a function binding is unique and every
-non-declaration reference is a direct call within that binding's lexical
-scope. Exported, escaping, aliased, returned, passed, and otherwise unproved
-callable values are not treated as private; unknown function expressions and
-methods are conservatively declined. A private direct-call-only helper can
-still contain renamed reads even when an exported wrapper calls it, because
-the wrapper's own source does not contain the field spelling. See the
-[COO/SNO property-source regression](../test/property-exported-callable-source-boundary.test.js)
-and [broader CommonJS callable-source cases](../test/commonjs-public-callable-source.test.js).
+The local property proof treats callable source as observable behavior.
+It admits body-local field edits when a function binding is unique and every
+non-declaration reference is either a direct call within that binding's
+lexical scope or the exact identifier value in a separately certified inert
+ESM record. The record certificate is deliberately narrow: a unique,
+unexported `const` object literal; only noncomputed data properties with
+primitive-literal or identifier values; and every later record reference must
+be a same-scope, post-declaration, standalone simple assignment to a static
+member. A normal object may only be written through an own data slot created
+by the initializer; a `__proto__: null` record may use static own slots.
+Record reads, aliases, exports, escapes, computed/optional access, deletes,
+value-producing assignments, and descriptor or prototype mutation refuse
+the certificate. The function-value use must also remain inside the function
+binding's own lexical scope. This does not provide general object escape
+analysis or relax source-observer checks.
+
+Exported, escaping, aliased, returned, passed, and otherwise unproved callable
+values are not treated as private; unknown function expressions and methods
+are conservatively declined. A private direct-call-only helper can still
+contain renamed reads even when an exported wrapper calls it, because the
+wrapper's own source does not contain the field spelling. See the
+[COO/SNO property-source regression](../test/property-exported-callable-source-boundary.test.js),
+[broader CommonJS callable-source cases](../test/commonjs-public-callable-source.test.js),
+and [inert ESM record function-storage matrix](../test/agent4-inert-record-function-storage-current-main.test.js).
 
 The local property-renaming pass is currently skipped for classic
 `sourceType:'script'` inputs. This source-boundary policy describes the ESM
