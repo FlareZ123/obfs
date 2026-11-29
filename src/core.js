@@ -1919,11 +1919,17 @@ function obfuscateFiles(files, options = {}) {
   const allowedHosts=suppliedHosts===undefined ? undefined :
     canonicalAllowedHosts(suppliedHosts);
   const suppliedAmbientGlobals=options.trustedAmbientGlobals;
-  if(suppliedAmbientGlobals!==undefined&&(!Array.isArray(suppliedAmbientGlobals)||
-     suppliedAmbientGlobals.some(name=>typeof name!=='string'||name.length===0))) {
-    throw new TypeError('trustedAmbientGlobals must be an array of nonempty strings');
+  /** @type {Set<string>} */
+  const trustedAmbientGlobals=new Set();
+  if(suppliedAmbientGlobals!==undefined) {
+    if(!Array.isArray(suppliedAmbientGlobals))
+      throw new TypeError('trustedAmbientGlobals must be an array of nonempty strings');
+    for(const name of suppliedAmbientGlobals) {
+      if(typeof name!=='string'||name.length===0)
+        throw new TypeError('trustedAmbientGlobals must be an array of nonempty strings');
+      trustedAmbientGlobals.add(name);
+    }
   }
-  const trustedAmbientGlobals=new Set(suppliedAmbientGlobals??[]);
   const seed = options.seed ?? randomBytes(24).toString('hex');
   const paths = createPathInventory();
   /** @type {(SourceFile & {sourceType:SourceType})[]} */
