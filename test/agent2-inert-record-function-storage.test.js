@@ -142,6 +142,46 @@ const variants=[
     answer:17
   },
   {
+    name:'exported-function-is-not-private',
+    source:[
+      'const record={__proto__:null};',
+      'const payload={answer:7,addend:9};',
+      'export function hidden(input){return input+payload.answer+payload.addend;}',
+      'record.title=hidden;',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:true,
+    shouldRename:false,
+    answer:17
+  },
+  {
+    name:'exported-record-is-not-private',
+    source:[
+      'export const record={__proto__:null};',
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'record.title=hidden;',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:true,
+    shouldRename:false,
+    answer:17
+  },
+  {
+    name:'record-alias-is-not-private',
+    source:[
+      'const record={__proto__:null};',
+      'const alias=record;',
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'alias.title=hidden;',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:false,
+    shouldRename:false,
+    answer:17
+  },
+  {
     name:'escaped-record-is-not-private',
     source:[
       'const record={__proto__:null};',
@@ -178,7 +218,8 @@ const runner=[
   'const loaded=await import("./case.mjs");',
   'const answer=typeof loaded.sample==="function"?loaded.sample():globalThis.answer;',
   'const source=globalThis.observedSource??',
-  '  (globalThis.exposedRecord?.title?.toString?.()??null);',
+  '  (loaded.hidden?.toString?.()??loaded.record?.title?.toString?.()??',
+  '   globalThis.exposedRecord?.title?.toString?.()??null);',
   'process.stdout.write(JSON.stringify({answer,source})+"\\n");'
 ].join('\n');
 /** @param {string} code @returns {{answer:number,source:string|null}} */
