@@ -5062,7 +5062,20 @@ function collectCrossModuleAmbientParameters(files) {
       if(node.type==='FunctionDeclaration'&&node.id?.type==='Identifier'&&
          importedFunctions.has(node.id.name))shadowed.add(node.id.name);
       if(node.type==='VariableDeclarator'&&node.id.type==='Identifier'&&
-         importedFunctions.has(node.id.name)&&node.init?.type!=='Identifier')
+         importedFunctions.has(node.id.name))shadowed.add(node.id.name);
+      if((node.type==='FunctionDeclaration'||node.type==='FunctionExpression'||
+          node.type==='ArrowFunctionExpression')&&node.params) {
+        for(const parameter of node.params) {
+          if(parameter.type==='Identifier'&&importedFunctions.has(parameter.name))
+            shadowed.add(parameter.name);
+        }
+      }
+    });
+    // Revisit after every import has been collected so declaration order
+    // cannot make a local shadow look like an imported callable.
+    walk(caller.ast,node=>{
+      if((node.type==='FunctionDeclaration'||node.type==='ClassDeclaration')&&
+         node.id?.type==='Identifier'&&importedFunctions.has(node.id.name))
         shadowed.add(node.id.name);
       if((node.type==='FunctionDeclaration'||node.type==='FunctionExpression'||
           node.type==='ArrowFunctionExpression')&&node.params) {
