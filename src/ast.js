@@ -3956,6 +3956,33 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
     if(literal!==null)return literal;
     return property.type==='Identifier'?verifiedKeys.get(property.name)??null:null;
   }
+  const proxyConstructorAliases=new Set();
+  const objectCreateAliases=new Set();
+  walk(ast,(node,parent,key,ancestors)=>{
+    if(node.type!=='VariableDeclarator'||parent?.type!=='VariableDeclaration'||
+       parent.kind!=='const')return;
+    const globalObject=!lexical.isBound('Object',[...ancestors,node]);
+    const globalProxy=!lexical.isBound('Proxy',[...ancestors,node]);
+    if(node.id.type==='Identifier') {
+      if(node.init?.type==='Identifier'&&node.init.name==='Proxy'&&globalProxy)
+        proxyConstructorAliases.add(node.id.name);
+      if(node.init?.type==='MemberExpression'&&node.init.object.type==='Identifier'&&
+         node.init.object.name==='Object'&&globalObject&&
+         (node.init.computed?staticString(node.init.property):
+           node.init.property.type==='Identifier'?node.init.property.name:null)==='create')
+        objectCreateAliases.add(node.id.name);
+    }
+    if(node.id.type==='ObjectPattern'&&node.init?.type==='Identifier'&&
+       node.init.name==='Object'&&globalObject) {
+      for(const property of node.id.properties) {
+        if(property.type!=='Property')continue;
+        const field=property.computed?knownKey(property.key):
+          property.key.type==='Identifier'?property.key.name:staticString(property.key);
+        const alias=property.value.type==='Identifier'?property.value:null;
+        if(field==='create'&&alias)objectCreateAliases.add(alias.name);
+      }
+    }
+  });
   /**
    * Resolve a direct global-object reference, including aliases of window-like
    * roots. Unknown property names on these roots are ambient capabilities.
@@ -3979,9 +4006,13 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
     // A Proxy over the global object preserves its property-get capability.
     // Object.create(globalThis) likewise inherits global accessors.
     if(value?.type==='NewExpression'&&value.callee.type==='Identifier'&&
-       value.callee.name==='Proxy'&&value.arguments[0]) {
+       (value.callee.name==='Proxy'||proxyConstructorAliases.has(value.callee.name))&&
+       value.arguments[0]) {
       return isGlobalRootExpression(value.arguments[0],ancestors);
     }
+    if(value?.type==='CallExpression'&&value.callee.type==='Identifier'&&
+       objectCreateAliases.has(value.callee.name)&&value.arguments[0])
+      return isGlobalRootExpression(value.arguments[0],ancestors);
     if(value?.type==='CallExpression'&&value.callee.type==='MemberExpression'&&
        value.callee.object.type==='Identifier'&&value.callee.object.name==='Object') {
       const method=value.callee.computed?knownKey(value.callee.property):
@@ -4563,13 +4594,47 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       mayWriteIntegrityMarkup(argument.elements);
   }
   const objectAssignAliases=new Set();
-  walk(ast,node=>{
-    if(node.type==='VariableDeclarator'&&node.id.type==='Identifier'&&
-       node.init?.type==='MemberExpression'&&node.init.object.type==='Identifier'&&
-       node.init.object.name==='Object'&&
-       (node.init.computed?knownKey(node.init.property):
-         node.init.property.type==='Identifier'?node.init.property.name:null)==='assign') {
-      objectAssignAliases.add(node.id.name);
+  const setPrototypeOfAliases=new Set();
+  walk(ast,(node,parent,key,ancestors)=>{
+    if(node.type!=='VariableDeclarator'||parent?.type!=='VariableDeclaration'||
+       parent.kind!=='const')return;
+    const globalObject=!lexical.isBound('Object',[...ancestors,node]);
+    const globalReflect=!lexical.isBound('Reflect',[...ancestors,node]);
+    if(node.id.type==='Identifier') {
+      if(node.init?.type==='MemberExpression'&&node.init.object.type==='Identifier'&&
+         node.init.object.name==='Object'&&globalObject) {
+        const method=node.init.computed?knownKey(node.init.property):
+          node.init.property.type==='Identifier'?node.init.property.name:null;
+        if(method==='assign')objectAssignAliases.add(node.id.name);
+        if(method==='setPrototypeOf')setPrototypeOfAliases.add(node.id.name);
+      }
+      if(node.init?.type==='MemberExpression'&&node.init.object.type==='Identifier'&&
+         node.init.object.name==='Reflect'&&globalReflect) {
+        const method=node.init.computed?knownKey(node.init.property):
+          node.init.property.type==='Identifier'?node.init.property.name:null;
+        if(method==='setPrototypeOf')setPrototypeOfAliases.add(node.id.name);
+      }
+      if(node.init?.type==='CallExpression'&&node.init.callee.type==='MemberExpression'&&
+         node.init.callee.object.type==='Identifier'&&node.init.callee.object.name==='Reflect'&&
+         globalReflect&&
+         (node.init.callee.computed?knownKey(node.init.callee.property):
+           node.init.callee.property.type==='Identifier'?node.init.callee.property.name:null)==='get'&&
+         node.init.arguments[0]?.type==='Identifier'&&node.init.arguments[0].name==='Object'&&
+         globalObject&&knownKey(node.init.arguments[1])==='assign')
+        objectAssignAliases.add(node.id.name);
+    }
+    if(node.id.type==='ObjectPattern'&&node.init?.type==='Identifier'&&
+       ['Object','Reflect'].includes(node.init.name)&&
+       (node.init.name==='Object'?globalObject:globalReflect)) {
+      for(const property of node.id.properties) {
+        if(property.type!=='Property')continue;
+        const field=property.computed?knownKey(property.key):
+          property.key.type==='Identifier'?property.key.name:staticString(property.key);
+        const alias=property.value.type==='Identifier'?property.value:null;
+        if(!alias)continue;
+        if(node.init.name==='Object'&&field==='assign')objectAssignAliases.add(alias.name);
+        if(field==='setPrototypeOf')setPrototypeOfAliases.add(alias.name);
+      }
     }
   });
   let observed=untrustedGlobalDestructure;
@@ -4586,6 +4651,9 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
        (node.callee.computed?knownKey(node.callee.property):
          node.callee.property.type==='Identifier'?node.callee.property.name:null)==='setPrototypeOf'&&
        node.arguments[1]&&isGlobalRootExpression(node.arguments[1],[...ancestors,node]))observed=true;
+    if(node.type==='CallExpression'&&node.callee.type==='Identifier'&&
+       setPrototypeOfAliases.has(node.callee.name)&&node.arguments[1]&&
+       isGlobalRootExpression(node.arguments[1],[...ancestors,node]))observed=true;
     if(lexical.isReference(node,parent,key,ancestors)&&!lexical.isBound(node.name,ancestors)&&
        !isKnownAmbientName(node.name))observed=true;
     if(node.type==='WithStatement'||node.type==='CallExpression'&&
