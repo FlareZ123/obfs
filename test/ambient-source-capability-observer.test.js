@@ -232,3 +232,22 @@ test('string-valued browser timers and same-origin window.open are source reader
   ];
   for(const source of probes)assert.equal(observes(source),true,source);
 });
+
+
+test('known host objects cannot silently grow custom source-reader properties',()=>{
+  const probes=[
+    'document.ambientFilesystem.source;',
+    'navigator.ambientFilesystem.source;',
+    'performance.ambientFilesystem.source;',
+    'localStorage.ambientFilesystem.source;',
+    'Object.ambientFilesystem.source;',
+    'Math.ambientFilesystem.source;',
+    'event.source.document.body.textContent;'
+  ];
+  for(const source of probes)assert.equal(observes(source),true,source);
+});
+
+test('explicitly trusted ambient property keeps a narrow formal destructure eligible',()=>{
+  const source="function probe({['UNRELATED_FIXTURE']:x}){void x;}probe(globalThis);";
+  assert.equal(observes(source,'module',['UNRELATED_FIXTURE']),false);
+});
