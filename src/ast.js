@@ -4114,7 +4114,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
     if((node.type==='FunctionExpression'||node.type==='ArrowFunctionExpression')&&
        parent?.type==='VariableDeclarator'&&parent.id.type==='Identifier'&&
        ancestors.at(-2)?.type==='VariableDeclaration'&&
-       ancestors.at(-2).kind==='const') {
+       /** @type {AstNode} */ (ancestors.at(-2)).kind==='const') {
       const scope=lexical.resolveBinding(parent.id.name,ancestors);
       if(scope)registerLocalFunction(parent.id.name,scope,node);
     }
@@ -4248,7 +4248,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       }
     }
   });
-  /** @param {AstNode} node @param {AstNode[]} ancestors @returns {{target:AstNode,args:AstNode[]}|null} */
+  /** @param {AstNode} node @param {AstNode[]} ancestors @returns {{target:AstNode,args:(AstNode|null)[]}|null} */
   function localInvocation(node,ancestors) {
     if(node.type==='NewExpression') {
       const target=resolveLocalFunction(node.callee,ancestors);
@@ -4299,7 +4299,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       });
       continue;
     }
-    const fn=resolveLocalFunction(/** @type {AstNode} */ ({type:'Identifier',name:functionName}),[ast]);
+    const fn=resolveLocalFunction(/** @type {AstNode} */ ({type:'Identifier',name:functionName,start:0,end:0}),[ast]);
     if(!fn)continue;
     for(const index of indices) {
       const parameter=fn.params?.[index];
@@ -4336,7 +4336,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       }
     });
     if(parameterFlowChanged) {
-      let aliasesChanged;
+      let aliasesChanged=false;
       do {
         aliasesChanged=false;
         walk(ast,(node,parent,key,ancestors)=>{
@@ -4953,11 +4953,11 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
  * the supplied module set do not have all ordinary object parameters marked
  * as ambient roots.
  *
- * @param {{path:string,code:string,sourceType?:string}[]} files
+ * @param {{path:string,code:string|Buffer,sourceType?:string}[]} files
  * @returns {Map<string,Map<string,Set<number>>>}
  */
 function collectCrossModuleAmbientParameters(files) {
-  /** @typedef {{file:{path:string,code:string,sourceType?:string},ast:AstNode,exports:Map<string,string|{targetPath:string,exportName:string}>,functions:Set<string>}} ModuleRecord */
+  /** @typedef {{file:{path:string,code:string|Buffer,sourceType?:string},ast:AstNode,exports:Map<string,string|{targetPath:string,exportName:string}>,functions:Set<string>}} ModuleRecord */
   /** @type {Map<string,ModuleRecord>} */
   const modules=new Map();
   /** @param {string} value @returns {string} */
@@ -5086,7 +5086,7 @@ function collectCrossModuleAmbientParameters(files) {
       }
     });
     // Immutable local aliases of imported functions remain the same import.
-    let aliasesChanged;
+    let aliasesChanged=false;
     do {
       aliasesChanged=false;
       walk(caller.ast,(node,parent)=>{
@@ -5135,7 +5135,7 @@ function collectCrossModuleAmbientParameters(files) {
       });
     });
     const rootAliases=new Set(['globalThis','window','self','global'].filter(name=>!boundRootNames.has(name)));
-    let rootsChanged;
+    let rootsChanged=false;
     do {
       rootsChanged=false;
       walk(caller.ast,(node,parent)=>{
