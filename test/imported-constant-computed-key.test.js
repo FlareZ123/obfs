@@ -27,7 +27,8 @@ async function compare(files,expectedProperties) {
   try {
     const original=await run(files);
     const output=obfuscateFiles(files,{mode:'coo',seed:'imported-constant-key',
-      closedWorld:true,strings:false,identifiers:false});
+      closedWorld:true,strings:false,identifiers:false,
+      trustedAmbientGlobals:['secretField']});
     assert.equal(output.crossFile.properties,expectedProperties,
       JSON.stringify(output.crossFile));
     assert.deepEqual(await run(output.files),original);

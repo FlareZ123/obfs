@@ -55,7 +55,10 @@ async function compare(seed,logic,expectedRenames) {
   ];
   const transformed=obfuscateFiles(files,{
     mode:'coo',seed:'cross-local-wrapper-'+seed,
-    closedWorld:true,strings:false,identifiers:false
+    closedWorld:true,strings:false,identifiers:false,
+    // This fixture's own host runner defines a plain data API. Do not trust
+    // it in the explicit api.observe(state) adversarial case below.
+    trustedAmbientGlobals:logic.includes('api.observe(state)')?[]:['api']
   });
   assert.equal(transformed.crossFile.properties,expectedRenames,
     'Unexpected private-property coverage: '+logic);

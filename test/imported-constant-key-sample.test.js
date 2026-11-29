@@ -32,7 +32,8 @@ async function run(files) {
 test('published COO owner and imported key are exactly current compiler output',()=>{
   const input=sources('before');
   const output=obfuscateFiles(input,{mode:'coo',closedWorld:true,
-    seed:'imported-constant-key-sample',strings:false,identifiers:false});
+    seed:'imported-constant-key-sample',strings:false,identifiers:false,
+    trustedAmbientGlobals:['secretField']});
   assert.equal(output.crossFile.objects,1);
   assert.equal(output.crossFile.properties,2);
   assert.deepEqual(output.files.map(file=>file.code),sources('after').map(file=>file.code));
