@@ -2237,7 +2237,7 @@ function obfuscateFiles(files, options = {}) {
         options.properties !== false && sourceType !== 'script') {
       const modified = options.experimentalSymbolKeys === true ?
         symbolizeLocalProperties(code,ast,{seed:salt}) :
-        renameLocalProperties(code,ast,{seed:salt});
+        renameLocalProperties(code,ast,{seed:salt,internalExportedFunctions:cross.internalExportedCallables?.get(filename)});
       code = modified.code;
       objects = modified.objects;
       properties = modified.properties;
