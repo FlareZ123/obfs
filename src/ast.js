@@ -3759,12 +3759,6 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
     while(current?.type==='MemberExpression')current=current.object;
     return current?.type==='Identifier'?current.name:null;
   }
-  /** @param {AstNode|null|undefined} expression @returns {number} */
-  function memberDepth(expression) {
-    let depth=0,current=expression;
-    while(current?.type==='MemberExpression'){depth++;current=current.object;}
-    return depth;
-  }
   /** @param {AstNode|null|undefined} expression @returns {string|null} */
   function firstMemberKey(expression) {
     let current=expression;
@@ -4156,19 +4150,13 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
       const key=node.computed ? knownKey(node.property) :
         node.property.type==='Identifier' ? node.property.name : null;
       const root=rootIdentifier(node.object);
-      const depth=memberDepth(node);
       const first=firstMemberKey(node);
       if(key!==null&&sourceValueMembers.has(key)&&root!==null&&
          (isKnownAmbientRoot(root)||!bindingCounts.has(root)))observed=true;
-      if(node.object.type==='Identifier'&&ambientSourceRoots.has(node.object.name))
-        observed=true;
+      if(node.object.type==='Identifier'&&ambientSourceRoots.has(node.object.name)&&
+         sourceValueMembers.has(key??''))observed=true;
       if(root!==null&&!bindingCounts.has(root)&&!isKnownAmbientRoot(root)&&
          (key!==null||node.computed))observed=true;
-      if(root!==null&&globals.has(root)&&depth>=2&&first!==null&&
-         !knownAmbientGlobalMembers.has(first)&&
-         (sourceValueMembers.has(key??'')||
-          parent?.type==='MemberExpression'&&parent.object===node||
-          parent?.type==='CallExpression'&&parent.callee===node))observed=true;
       if(key!==null && (browserReaders.has(key) ||
         ['getBuiltinModule','createRequire','require'].includes(key)) ||
          key===null && node.computed &&
