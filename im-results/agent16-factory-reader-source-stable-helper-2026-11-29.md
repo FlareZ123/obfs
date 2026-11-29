@@ -40,3 +40,12 @@ This resolves the 27/28 expectation without weakening `privateFunctionNodes` or 
 ## Limits
 
 This is a focused Node ESM semantic/source-parity regression, not a full integration acceptance receipt. It does not establish browser parity, source-only attacker cost, resistance to dynamic instrumentation, authorized-environment enforcement, or the universal 2.5x runtime budget. The private helper's source is intentionally transformed; only the exported reader's source is required to remain stable.
+
+
+## Three-mode extension
+
+The same positive and direct-export negative are now exercised under all three obfuscateFiles modes: COO, SNO and SCO. Each positive mode independently requires one object/two property rewrites, no original field labels in the emitted state module, exact unchanged public entry source, native/emitted Node ESM result 22, and exact external exported-reader toString() parity. Each direct-export negative requires zero object/property rewrites and byte-identical source in both modules.
+
+- Three-mode test commit: 7be02161ab4434a0ba27d1aa6215ed1b1f3f725c.
+- Exact two-platform focused validation: [run 46220738531](https://github.com/FlareZ123/obfs/actions/runs/46220738531), Ubuntu and Windows both successful. Both jobs ran dependency install, test/factory-object-flow.test.js, project JSDoc, external JSDoc, and paired-budget evaluator JSDoc.
+- This is still Node ESM execution in three compiler modes; it is not real-browser or actual SCO server/RPC or SNO launcher validation.
