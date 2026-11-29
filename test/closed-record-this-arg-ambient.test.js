@@ -34,6 +34,7 @@ function graph(invocation,includeTamper=true) {
       ]:[]),
       invocation,
       "const result=inspectRecord('externalFormat');",
+      // Keep the untrusted observation bridge out of positive fixtures.
       ...(includeTamper?[
         'const observed=await globalThis.HOST_OBSERVATION;'
       ]:['const observed=null;']),
