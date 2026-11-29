@@ -2430,8 +2430,16 @@ function renameCrossFileProperties(files,seed) {
   }
 
 let hasDynamicImport=false;
+  let graphHasDynamicScope=false;
   for(const module of modules.values()) {
-    walk(module.ast,node=>{if(node.type==='ImportExpression')hasDynamicImport=true;});
+    walk(module.ast,(node,parent)=>{
+      if(node.type==='ImportExpression')hasDynamicImport=true;
+      if(node.type==='WithStatement')graphHasDynamicScope=true;
+      if(node.type==='Identifier'&&
+         (node.name==='eval'&&module.bindings.get('eval')===0||
+          node.name==='Function'&&module.bindings.get('Function')===0))
+        graphHasDynamicScope=true;
+    });
     if(hasDynamicImport)break;
   }
 
@@ -2442,7 +2450,7 @@ let hasDynamicImport=false;
   // externally supported entrypoints; a caller that imports an internal
   // module outside this graph violates the closed-world contract.
   const internalExportedCallables=new Map();
-  if(acyclicImports&&!hasDynamicImport) {
+  if(acyclicImports&&!hasDynamicImport&&!graphHasDynamicScope) {
     const incoming=new Set();
     const edges=new Map([...modules.keys()].map(name=>[name,new Set()]));
     const namespaceImports=new Set();
