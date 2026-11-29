@@ -71,7 +71,7 @@ const runner=[
 async function main(){
   /** @type {Map<string,string>} */
   const resources=new Map([['/',html()],['/runner.mjs',runner]]);
-  /** @type {Map<string,{bindings:number,expectedSource:Case}>} */
+  /** @type {Map<string,{bindings:number,properties:number,expectedSource:Case}>} */
   const outputs=new Map();
   for(const item of cases) {
     resources.set('/'+item.name+'-native.mjs',item.source);
