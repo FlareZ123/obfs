@@ -2429,6 +2429,155 @@ function renameCrossFileProperties(files,seed) {
     if(ambiguous) return {files,objects:0,properties:0};
   }
 
+let hasDynamicImport=false;
+  for(const module of modules.values()) {
+    walk(module.ast,node=>{if(node.type==='ImportExpression')hasDynamicImport=true;});
+    if(hasDynamicImport)break;
+  }
+
+  // A named export from a non-root module can be private to this supplied
+  // closed-world graph even though its declaration is syntactically exported.
+  // Admit only zero-argument function declarations whose every in-graph
+  // importer uses the binding as a direct call. The root modules are the
+  // externally supported entrypoints; a caller that imports an internal
+  // module outside this graph violates the closed-world contract.
+  const internalExportedCallables=new Map();
+  if(acyclicImports&&!hasDynamicImport) {
+    const incoming=new Set();
+    const edges=new Map([...modules.keys()].map(name=>[name,new Set()]));
+    const namespaceImports=new Set();
+    const reexportAll=new Set();
+    const reexports=new Set();
+    let graphPathsCanonical=true;
+    for(const [importerName,importer] of modules) {
+      for(const statement of importer.ast.body) {
+        if(!['ImportDeclaration','ExportNamedDeclaration','ExportAllDeclaration'].includes(statement.type)||
+           !statement.source||statement.source.type!=='Literal'||
+           typeof statement.source.value!=='string')continue;
+        const specifier=statement.source.value;
+        if(!specifier.startsWith('.')) {
+          if(specifier.startsWith('/')||specifier.includes('\\')||
+             /^(?:file|https?|data):/i.test(specifier)||
+             !specifier.startsWith('node:'))graphPathsCanonical=false;
+          continue;
+        }
+        const origin=resolveImport(importerName,specifier);
+        if(!origin||!modules.has(origin)) {
+          graphPathsCanonical=false;
+          continue;
+        }
+        const relative=path.posix.relative(path.posix.dirname(importerName),origin);
+        const canonical=relative.startsWith('.')?relative:'./'+relative;
+        if(specifier!==canonical)graphPathsCanonical=false;
+        incoming.add(origin);
+        edges.get(importerName)?.add(origin);
+        if(statement.type==='ImportDeclaration') {
+          if(statement.specifiers.some(spec=>spec.type==='ImportNamespaceSpecifier'))
+            namespaceImports.add(origin);
+        } else if(statement.type==='ExportAllDeclaration') {
+          reexportAll.add(origin);
+        } else {
+          for(const spec of statement.specifiers) {
+            if(spec.type==='ExportSpecifier') {
+              const local=spec.local.name??spec.local.value;
+              if(typeof local==='string')reexports.add(origin+'\0'+local);
+            }
+          }
+        }
+      }
+    }
+    if(graphPathsCanonical) {
+      const roots=[...modules.keys()].filter(name=>!incoming.has(name));
+      const reachable=new Set(roots);
+      const pending=[...roots];
+      while(pending.length) {
+        const current=pending.pop();
+        for(const dependency of edges.get(current)??[]) {
+          if(reachable.has(dependency))continue;
+          reachable.add(dependency);
+          pending.push(dependency);
+        }
+      }
+      for(const [exporterName,exporter] of modules) {
+        if(!reachable.has(exporterName)||!incoming.has(exporterName)||
+           namespaceImports.has(exporterName)||reexportAll.has(exporterName))continue;
+        for(const statement of exporter.ast.body) {
+          if(statement.type!=='ExportNamedDeclaration'||statement.source||
+             statement.declaration?.type!=='FunctionDeclaration')continue;
+          const fn=statement.declaration;
+          const name=fn.id?.type==='Identifier'?fn.id.name:null;
+          if(name===null||exporter.bindings.get(name)!==1||
+             fn.async||fn.generator||fn.params.length!==0||
+             reexports.has(exporterName+'\0'+name))continue;
+          let safeBody=true;
+          walk(fn.body,node=>{
+            if(node.type==='ThisExpression'||
+               node.type==='Identifier'&&node.name==='arguments')safeBody=false;
+          });
+          if(!safeBody)continue;
+          let importerCount=0;
+          let safe=true;
+          for(const [importerName,importer] of modules) {
+            for(const statement of importer.ast.body) {
+              if(!statement.source||statement.source.type!=='Literal'||
+                 typeof statement.source.value!=='string'||
+                 resolveImport(importerName,statement.source.value)!==exporterName)continue;
+              if(statement.type==='ExportAllDeclaration') {
+                safe=false;
+                break;
+              }
+              if(statement.type==='ExportNamedDeclaration') {
+                if(statement.specifiers.some(spec=>
+                  spec.type==='ExportSpecifier'&&
+                  (spec.local.name??spec.local.value)===name))safe=false;
+                if(!safe)break;
+                continue;
+              }
+              if(statement.type!=='ImportDeclaration')continue;
+              if(statement.specifiers.some(spec=>spec.type==='ImportNamespaceSpecifier')) {
+                safe=false;
+                break;
+              }
+              for(const spec of statement.specifiers) {
+                if(spec.type!=='ImportSpecifier'||
+                   (spec.imported.name??spec.imported.value)!==name)continue;
+                importerCount++;
+                const alias=spec.local.name;
+                if(importer.bindings.get(alias)!==1) {
+                  safe=false;
+                  break;
+                }
+                let uses=0;
+                walk(importer.ast,(node,parent,key)=>{
+                  if(node.type!=='Identifier'||node.name!==alias)return;
+                  if(parent?.type==='ImportSpecifier'&&
+                     (parent.local===node||parent.imported===node))return;
+                  if(parent?.type==='CallExpression'&&key==='callee'&&
+                     parent.callee===node&&!parent.optional&&
+                     parent.arguments.length===0) {
+                    uses++;
+                    return;
+                  }
+                  safe=false;
+                });
+                if(!safe||uses===0) {
+                  safe=false;
+                  break;
+                }
+              }
+              if(!safe)break;
+            }
+            if(!safe)break;
+          }
+          if(safe&&importerCount>0) {
+            const names=internalExportedCallables.get(exporterName)??new Set();
+            names.add(name);
+            internalExportedCallables.set(exporterName,names);
+          }
+        }
+      }
+    }
+  }
   // Prove a very small inter-module function summary: an exported function
   // with exactly one plain parameter and exactly "return parameter" in its
   // body. The exporting module must never reference that mutable function
@@ -2696,7 +2845,7 @@ function renameCrossFileProperties(files,seed) {
         const localProof=proveLocalObject(exporter.ast,exportName,exporter.bindings,
           importedIdentities.get(exporterName),new Map(),new Map(),
           verifiedStrings.get(exporterName),verifiedPrimitives.get(exporterName),
-          allowDirectReflection);
+          allowDirectReflection,[],internalExportedCallables.get(exporterName));
         if(!localProof) continue;
         /** @type {{file:string,source:string,proof:NonNullable<ReturnType<typeof proveLocalObject>>}[]} */
         const users=[{file:exporterName,source:/** @type {string} */ (exporter.file.code),proof:localProof}];
@@ -2791,7 +2940,7 @@ function renameCrossFileProperties(files,seed) {
             const proof=proveLocalObject(importer.ast,alias,importer.bindings,
               importedIdentities.get(importerName),consumerIndices,importedKeys,
               verifiedStrings.get(importerName),verifiedPrimitives.get(importerName),
-              allowDirectReflection);
+              allowDirectReflection,[],internalExportedCallables.get(importerName));
             if(!proof) {failed=true;break;}
             users.push({file:importerName,source:/** @type {string} */ (importer.file.code),proof});
             if(readerAliases.size)readerProof=proof;
@@ -2884,13 +3033,7 @@ function renameCrossFileProperties(files,seed) {
   // static importer inventory. Keep this factory lane fail-closed even for
   // literal builtins; the general graph gate is intentionally stricter than
   // the donor branch's builtin exception.
-  let hasDynamicImport=false;
-  for(const module of modules.values()) {
-    walk(module.ast,node=>{if(node.type==='ImportExpression')hasDynamicImport=true;});
-    if(hasDynamicImport)break;
-  }
-
-  // A stable exported zero-argument factory can return a fresh private
+    // A stable exported zero-argument factory can return a fresh private
   // record to several closed-world importers. Prove every invocation and its
   // result independently, then apply one key map to the shared factory literal.
   // This deliberately excludes aliases, namespace/reexport paths, cycles,
@@ -3077,7 +3220,7 @@ function renameCrossFileProperties(files,seed) {
             const proof=proveLocalObject(importer.ast,rootNames[0],importer.bindings,
               importedIdentities.get(importerName),new Map(),new Map(),
               verifiedStrings.get(importerName),verifiedPrimitives.get(importerName),
-              allowDirectReflection,rootNames.slice(1));
+              allowDirectReflection,rootNames.slice(1),internalExportedCallables.get(importerName));
             if(!proof) {
               failed=true;
               break;
@@ -3357,149 +3500,6 @@ function renameCrossFileProperties(files,seed) {
   }
 
 
-  // A named export from a non-root module can be private to this supplied
-  // closed-world graph even though its declaration is syntactically exported.
-  // Admit only zero-argument function declarations whose every in-graph
-  // importer uses the binding as a direct call. The root modules are the
-  // externally supported entrypoints; a caller that imports an internal
-  // module outside this graph violates the closed-world contract.
-  const internalExportedCallables=new Map();
-  if(acyclicImports&&!hasDynamicImport) {
-    const incoming=new Set();
-    const edges=new Map([...modules.keys()].map(name=>[name,new Set()]));
-    const namespaceImports=new Set();
-    const reexportAll=new Set();
-    const reexports=new Set();
-    let graphPathsCanonical=true;
-    for(const [importerName,importer] of modules) {
-      for(const statement of importer.ast.body) {
-        if(!['ImportDeclaration','ExportNamedDeclaration','ExportAllDeclaration'].includes(statement.type)||
-           !statement.source||statement.source.type!=='Literal'||
-           typeof statement.source.value!=='string')continue;
-        const specifier=statement.source.value;
-        if(!specifier.startsWith('.')) {
-          if(specifier.startsWith('/')||specifier.includes('\\')||
-             /^(?:file|https?|data):/i.test(specifier)||
-             !specifier.startsWith('node:'))graphPathsCanonical=false;
-          continue;
-        }
-        const origin=resolveImport(importerName,specifier);
-        if(!origin||!modules.has(origin)) {
-          graphPathsCanonical=false;
-          continue;
-        }
-        const relative=path.posix.relative(path.posix.dirname(importerName),origin);
-        const canonical=relative.startsWith('.')?relative:'./'+relative;
-        if(specifier!==canonical)graphPathsCanonical=false;
-        incoming.add(origin);
-        edges.get(importerName)?.add(origin);
-        if(statement.type==='ImportDeclaration') {
-          if(statement.specifiers.some(spec=>spec.type==='ImportNamespaceSpecifier'))
-            namespaceImports.add(origin);
-        } else if(statement.type==='ExportAllDeclaration') {
-          reexportAll.add(origin);
-        } else {
-          for(const spec of statement.specifiers) {
-            if(spec.type==='ExportSpecifier') {
-              const local=spec.local.name??spec.local.value;
-              if(typeof local==='string')reexports.add(origin+'\0'+local);
-            }
-          }
-        }
-      }
-    }
-    if(graphPathsCanonical) {
-      const roots=[...modules.keys()].filter(name=>!incoming.has(name));
-      const reachable=new Set(roots);
-      const pending=[...roots];
-      while(pending.length) {
-        const current=pending.pop();
-        for(const dependency of edges.get(current)??[]) {
-          if(reachable.has(dependency))continue;
-          reachable.add(dependency);
-          pending.push(dependency);
-        }
-      }
-      for(const [exporterName,exporter] of modules) {
-        if(!reachable.has(exporterName)||!incoming.has(exporterName)||
-           namespaceImports.has(exporterName)||reexportAll.has(exporterName))continue;
-        for(const statement of exporter.ast.body) {
-          if(statement.type!=='ExportNamedDeclaration'||statement.source||
-             statement.declaration?.type!=='FunctionDeclaration')continue;
-          const fn=statement.declaration;
-          const name=fn.id?.type==='Identifier'?fn.id.name:null;
-          if(name===null||exporter.bindings.get(name)!==1||
-             fn.async||fn.generator||fn.params.length!==0||
-             reexports.has(exporterName+'\0'+name))continue;
-          let safeBody=true;
-          walk(fn.body,node=>{
-            if(node.type==='ThisExpression'||
-               node.type==='Identifier'&&node.name==='arguments')safeBody=false;
-          });
-          if(!safeBody)continue;
-          let importerCount=0;
-          let safe=true;
-          for(const [importerName,importer] of modules) {
-            for(const statement of importer.ast.body) {
-              if(!statement.source||statement.source.type!=='Literal'||
-                 typeof statement.source.value!=='string'||
-                 resolveImport(importerName,statement.source.value)!==exporterName)continue;
-              if(statement.type==='ExportAllDeclaration') {
-                safe=false;
-                break;
-              }
-              if(statement.type==='ExportNamedDeclaration') {
-                if(statement.specifiers.some(spec=>
-                  spec.type==='ExportSpecifier'&&
-                  (spec.local.name??spec.local.value)===name))safe=false;
-                if(!safe)break;
-                continue;
-              }
-              if(statement.type!=='ImportDeclaration')continue;
-              if(statement.specifiers.some(spec=>spec.type==='ImportNamespaceSpecifier')) {
-                safe=false;
-                break;
-              }
-              for(const spec of statement.specifiers) {
-                if(spec.type!=='ImportSpecifier'||
-                   (spec.imported.name??spec.imported.value)!==name)continue;
-                importerCount++;
-                const alias=spec.local.name;
-                if(importer.bindings.get(alias)!==1) {
-                  safe=false;
-                  break;
-                }
-                let uses=0;
-                walk(importer.ast,(node,parent,key)=>{
-                  if(node.type!=='Identifier'||node.name!==alias)return;
-                  if(parent?.type==='ImportSpecifier'&&
-                     (parent.local===node||parent.imported===node))return;
-                  if(parent?.type==='CallExpression'&&key==='callee'&&
-                     parent.callee===node&&!parent.optional&&
-                     parent.arguments.length===0) {
-                    uses++;
-                    return;
-                  }
-                  safe=false;
-                });
-                if(!safe||uses===0) {
-                  safe=false;
-                  break;
-                }
-              }
-              if(!safe)break;
-            }
-            if(!safe)break;
-          }
-          if(safe&&importerCount>0) {
-            const names=internalExportedCallables.get(exporterName)??new Set();
-            names.add(name);
-            internalExportedCallables.set(exporterName,names);
-          }
-        }
-      }
-    }
-  }
   return {files:files.map(f => {
     const edits=allEdits.get(f.path);
     if(!edits) return f;
