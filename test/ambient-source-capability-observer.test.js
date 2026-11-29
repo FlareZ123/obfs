@@ -111,6 +111,32 @@ test('explicitly trusted app globals do not become source observers in the state
   assert.equal(observesFunctionSource(ast),false,'function source observer');
 });
 
+
+test('all statement-flow compact-app modules remain outside source observation when appTag is trusted',()=>{
+  const files=[
+    ['math.mjs','export function route(seed,value){return Math.imul(seed^Number(value),0x45d9f3b); }'],
+    ['state.mjs','import {route} from "./math.mjs";'+
+      'export function runSession(seed,events,host){'+
+      'const hostKeys=Object.keys(host);const history=[];const callTrace=[];'+
+      'let accumulator=seed;for(const event of events){'+
+      'const result=route(accumulator,event.value);accumulator=Number(result);'+
+      'history.push({kind:event.kind,value:accumulator});'+
+      'host.emit(tag=>callTrace.push(tag));}'+
+      'return {accumulator,hostKeys,history,callTrace,hostTag:globalThis.appTag};}'],
+    ['entry.mjs','import {runSession} from "./state.mjs";'+
+      'const result=runSession(7,[{kind:"alpha",value:3},{kind:"beta",value:5}],{'+
+      'emit(tag){return tag;}});'+
+      'console.log(JSON.stringify([result.accumulator,result.hostKeys,result.history,'+
+      'result.callTrace,result.hostTag]));']
+  ];
+  for(const [path,source] of files) {
+    const ast=parse(source,'module');
+    assert.equal(observesDistributedSource(ast,new Map(),new Set(['appTag'])),false,
+      path+' distributed source observer');
+    assert.equal(observesFunctionSource(ast),false,path+' function source observer');
+  }
+});
+
 test('dynamic scope remains a source-observation veto',()=>{
   assert.equal(observes('with(globalThis){ambientFilesystem.source;}', 'script'),true);
   assert.equal(observes('eval("globalThis.ambientFilesystem.source");'),true);
