@@ -360,6 +360,144 @@ function collectOwnedConstantKeys(ast,rootName,bindings,scopes) {
 }
 
 /**
+ * Certify function values stored only in a fresh, unexported ESM record whose
+ * every later use is a standalone write to an own data slot or null-prototype
+ * slot. The function-value use is separately checked against its own lexical
+ * binding scope before it can count as private.
+ * @param {AstNode} ast
+ * @param {Map<string,number>} bindings
+ * @param {Map<string,AstNode>} scopes
+ * @param {WeakMap<AstNode,AstNode>} parents
+ * @param {Map<string,{node:AstNode,parent:AstNode|null,key:string|null,ancestors:AstNode[],order:number}[]>} identifierUses
+ * @returns {Set<AstNode>}
+ */
+const privateRecordFunctionStorageCache=new WeakMap();
+
+/**
+ * Certify function values stored only in a fresh, unexported ESM record whose
+ * every later use is a standalone write to an own data slot or null-prototype
+ * slot. The function-value use is separately checked against its own lexical
+ * binding scope before it can count as private.
+ * @param {AstNode} ast
+ * @param {Map<string,number>} bindings
+ * @param {Map<string,AstNode>} scopes
+ * @param {WeakMap<AstNode,AstNode>} parents
+ * @param {Map<string,{node:AstNode,parent:AstNode|null,key:string|null,ancestors:AstNode[],order:number}[]>} identifierUses
+ * @returns {Set<AstNode>}
+ */
+function collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,identifierUses) {
+  const cached=privateRecordFunctionStorageCache.get(ast);
+  if(cached)return cached;
+  /** @type {Set<AstNode>} */
+  const storageValues=new Set();
+  // Top-level lexical bindings in classic scripts can be shared by sibling
+  // script tags; only ESM provides the module-private environment proved here.
+  if(ast.sourceType!=='module') {
+    privateRecordFunctionStorageCache.set(ast,storageValues);
+    return storageValues;
+  }
+  for(const [name,uses] of identifierUses) {
+    if(bindings.get(name)!==1)continue;
+    const declarationUse=uses.find(use=>
+      use.parent?.type==='VariableDeclarator'&&use.parent.id===use.node);
+    if(!declarationUse)continue;
+    const declarator=declarationUse.parent;
+    if(!declarator)continue;
+    const declaration=parents.get(declarator);
+    if(declaration?.type!=='VariableDeclaration'||declaration.kind!=='const'||
+       declarator.id.type!=='Identifier'||
+       declarationUse.ancestors.some(ancestor=>/^Export/.test(ancestor.type)))continue;
+    const scope=scopes.get(name);
+    if(!scope)continue;
+    const init=declarator.init;
+    if(init?.type!=='ObjectExpression'||init.properties.length===0)continue;
+    let nullPrototype=false;
+    let valid=true;
+    const ownDataKeys=new Set();
+    /** @type {Set<AstNode>} */
+    const initializerValues=new Set();
+    for(const property of init.properties) {
+      if(property.type!=='Property'||property.computed||property.method||
+         property.shorthand||property.kind!=='init') {
+        valid=false;
+        break;
+      }
+      const key=staticName(property.key);
+      if(key===null) {
+        valid=false;
+        break;
+      }
+      if(key==='__proto__') {
+        if(property.value?.type!=='Literal'||property.value.value!==null||
+           property.value.regex!==undefined) {
+          valid=false;
+          break;
+        }
+        nullPrototype=true;
+        continue;
+      }
+      ownDataKeys.add(key);
+      if(property.value?.type==='Identifier') {
+        // Object-literal data properties store the identifier value directly;
+        // no inherited setter or later record read is involved in creation.
+        initializerValues.add(property.value);
+        continue;
+      }
+      if(property.value?.type!=='Literal'||property.value.regex!==undefined) {
+        valid=false;
+        break;
+      }
+      const value=property.value.value;
+      if(value!==null&&!['string','number','boolean','bigint'].includes(typeof value)) {
+        valid=false;
+        break;
+      }
+    }
+    if(!valid||(!nullPrototype&&ownDataKeys.size===0))continue;
+    let safe=true;
+    /** @type {Set<AstNode>} */
+    const candidateValues=new Set(initializerValues);
+    for(const use of uses) {
+      if(use.node===declarator.id)continue;
+      const parent=use.parent;
+      // Noncomputed property/method names are grammar tokens, not references.
+      if(parent?.type==='Property'&&use.key==='key'&&!parent.computed||
+         parent?.type==='MemberExpression'&&use.key==='property'&&!parent.computed||
+         (parent?.type==='MethodDefinition'||parent?.type==='PropertyDefinition')&&
+           use.key==='key'&&!parent.computed)continue;
+      if(!use.ancestors.includes(scope)||use.node.start<declarator.end) {
+        safe=false;
+        break;
+      }
+      if(parent?.type!=='MemberExpression'||parent.object!==use.node||
+         parent.computed||parent.optional) {
+        safe=false;
+        break;
+      }
+      const property=staticName(parent.property);
+      if(property===null||(!nullPrototype&&!ownDataKeys.has(property))) {
+        safe=false;
+        break;
+      }
+      const assignment=parents.get(parent);
+      const statement=assignment?parents.get(assignment):null;
+      if(assignment?.type!=='AssignmentExpression'||assignment.left!==parent||
+         assignment.operator!=='='||statement?.type!=='ExpressionStatement'||
+         statement.expression!==assignment) {
+        safe=false;
+        break;
+      }
+      if(assignment.right?.type==='Identifier')candidateValues.add(assignment.right);
+    }
+    if(safe) {
+      for(const value of candidateValues)storageValues.add(value);
+    }
+  }
+  privateRecordFunctionStorageCache.set(ast,storageValues);
+  return storageValues;
+}
+
+/**
  * Closed-world proof of safe uses of a candidate object and its aliases.
  * Recognizes const aliases, direct function parameters, and identity forwarding.
  * Rejects reflection, computed keys, escapes, ambiguous calls, and shadowing.
@@ -681,6 +819,8 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
   // Conversely, a value stored, returned, exported, or passed elsewhere can
   // expose its original body through Function#toString.
   const privateFunctionNodes=new Set(directInvokedArrows);
+  const privateRecordFunctionStorageValues=
+    collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,identifierUses);
   /** @type {{name:string,node:AstNode,decl:AstNode}[]} */
   const callableBindings=[];
   for(const node of functionDeclarations) {
@@ -698,6 +838,17 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
   for(const binding of callableBindings) {
     const scope=scopes.get(binding.name);
     if(!scope)continue;
+    // A named FunctionExpression has an extra lexical self-binding. Keep
+    // this conservative until recursive/self-binding exposure is separately
+    // proved; the outer const-use inventory does not cover that binding.
+    if(binding.node.type==='FunctionExpression' &&
+       binding.node.id?.type==='Identifier' &&
+       (identifierUses.get(binding.node.id.name)??[]).some(use=>
+         use.node!==binding.node.id &&
+         use.ancestors.includes(binding.node) &&
+         !(use.parent?.type==='Property' && use.key==='key' && !use.parent.computed) &&
+         !(use.parent?.type==='MemberExpression' && use.key==='property' &&
+           !use.parent.computed)))continue;
     // A named FunctionExpression has an extra lexical self-binding that the
     // outer const's direct-call-only use count does not cover. Referencing
     // that self-name, even through a nested closure, can leak the function
@@ -719,6 +870,10 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
         if(!privateValue)break;
         continue;
       }
+      // A certified inert-record write stores the value without exposing it.
+      // The record proof and this function's own lexical-scope proof are both
+      // required; all other non-call uses remain fail-closed.
+      if(use.ancestors.includes(scope)&&privateRecordFunctionStorageValues.has(use.node))continue;
       if(!use.ancestors.includes(scope)||
          use.parent?.type!=='CallExpression'||
          use.parent.callee!==use.node||

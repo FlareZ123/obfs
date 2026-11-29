@@ -42,6 +42,8 @@
     "test/a2mba-rotated-core-rank-screen.test.js",
     "test/a2mba-rank-attacker-coincident.test.js",
     "test/property-reflection.test.js",
+    "test/agent4-inert-record-function-storage-current-main.test.js",
+    "test/agent4-inert-record-proto-setter-review.test.js",
     "test/closedworld-private-wrapper.test.js",
     "test/property-private-wrapper-profile.test.js",
     "test/source-stable-bound-export.test.js",
