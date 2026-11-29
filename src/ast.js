@@ -5135,16 +5135,111 @@ function collectCrossModuleAmbientParameters(files) {
       });
     });
     const rootAliases=new Set(['globalThis','window','self','global'].filter(name=>!boundRootNames.has(name)));
+    const proxyAliases=new Set(boundRootNames.has('Proxy')?[]:['Proxy']);
+    const objectCreateAliases=new Set();
+    const objectAssignAliases=new Set();
+    const setPrototypeOfAliases=new Set();
+    walk(caller.ast,(node,parent)=>{
+      if(node.type!=='VariableDeclarator'||parent?.type!=='VariableDeclaration'||
+         parent.kind!=='const')return;
+      if(node.id.type==='Identifier') {
+        if(node.init?.type==='Identifier'&&node.init.name==='Proxy'&&
+           !boundRootNames.has('Proxy'))proxyAliases.add(node.id.name);
+        if(node.init?.type==='MemberExpression'&&node.init.object.type==='Identifier'&&
+           node.init.object.name==='Object'&&!boundRootNames.has('Object')) {
+          const method=node.init.computed?staticString(node.init.property):
+            node.init.property.type==='Identifier'?node.init.property.name:null;
+          if(method==='create')objectCreateAliases.add(node.id.name);
+          if(method==='assign')objectAssignAliases.add(node.id.name);
+          if(method==='setPrototypeOf')setPrototypeOfAliases.add(node.id.name);
+        }
+        if(node.init?.type==='MemberExpression'&&node.init.object.type==='Identifier'&&
+           node.init.object.name==='Reflect'&&!boundRootNames.has('Reflect')) {
+          const method=node.init.computed?staticString(node.init.property):
+            node.init.property.type==='Identifier'?node.init.property.name:null;
+          if(method==='setPrototypeOf')setPrototypeOfAliases.add(node.id.name);
+        }
+      }
+      if(node.id.type==='ObjectPattern'&&node.init?.type==='Identifier') {
+        const source=node.init.name;
+        if(source==='Object'&&!boundRootNames.has('Object')||
+           source==='Reflect'&&!boundRootNames.has('Reflect')) {
+          for(const property of node.id.properties) {
+            if(property.type!=='Property')continue;
+            const field=property.computed?staticString(property.key):
+              property.key.type==='Identifier'?property.key.name:staticString(property.key);
+            const alias=property.value.type==='Identifier'?property.value:null;
+            if(!alias)continue;
+            if(source==='Object'&&field==='create')objectCreateAliases.add(alias.name);
+            if(source==='Object'&&field==='assign')objectAssignAliases.add(alias.name);
+            if(field==='setPrototypeOf')setPrototypeOfAliases.add(alias.name);
+          }
+        }
+      }
+    });
+    /** @param {AstNode|null|undefined} expression @param {Set<AstNode>} [seen] @returns {boolean} */
+    function isRootExpression(expression,seen=new Set()) {
+      if(!expression||seen.has(expression))return false;
+      seen.add(expression);
+      if(expression.type==='Identifier')
+        return rootAliases.has(expression.name)&&!shadowedRootNames.has(expression.name);
+      if(expression.type==='NewExpression'&&expression.callee.type==='Identifier'&&
+         proxyAliases.has(expression.callee.name)&&!shadowedRootNames.has(expression.callee.name))
+        return isRootExpression(expression.arguments[0],seen);
+      if(expression.type==='ObjectExpression')
+        return expression.properties.some(property=>property.type==='SpreadElement'&&
+          isRootExpression(property.argument,seen));
+      if(expression.type==='MemberExpression'&&
+         (expression.computed?staticString(expression.property):
+           expression.property.type==='Identifier'?expression.property.name:null)==='proxy'&&
+         expression.object.type==='CallExpression'&&
+         expression.object.callee.type==='MemberExpression'&&
+         expression.object.callee.object.type==='Identifier'&&
+         expression.object.callee.object.name==='Proxy'&&
+         (expression.object.callee.computed?staticString(expression.object.callee.property):
+           expression.object.callee.property.type==='Identifier'?expression.object.callee.property.name:null)==='revocable')
+        return isRootExpression(expression.object.arguments[0],seen);
+      if(expression.type==='CallExpression') {
+        if(expression.callee.type==='Identifier'&&
+           objectCreateAliases.has(expression.callee.name)&&!shadowedRootNames.has(expression.callee.name))
+          return isRootExpression(expression.arguments[0],seen);
+        if(expression.callee.type==='Identifier'&&
+           objectAssignAliases.has(expression.callee.name)&&!shadowedRootNames.has(expression.callee.name))
+          return expression.arguments.some(argument=>isRootExpression(argument,seen));
+        if(expression.callee.type==='MemberExpression'&&expression.callee.object.type==='Identifier') {
+          const object=expression.callee.object.name;
+          const method=expression.callee.computed?staticString(expression.callee.property):
+            expression.callee.property.type==='Identifier'?expression.callee.property.name:null;
+          if(object==='Object'&&!boundRootNames.has('Object')&&method==='create')
+            return isRootExpression(expression.arguments[0],seen);
+          if(object==='Object'&&!boundRootNames.has('Object')&&method==='assign')
+            return expression.arguments.some(argument=>isRootExpression(argument,seen));
+        }
+      }
+      return false;
+    }
     let rootsChanged=false;
     do {
       rootsChanged=false;
       walk(caller.ast,(node,parent)=>{
-        if(node.type!=='VariableDeclarator'||parent?.type!=='VariableDeclaration'||
-           parent.kind!=='const'||node.id.type!=='Identifier'||
-           node.init?.type!=='Identifier'||!rootAliases.has(node.init.name)||
-           rootAliases.has(node.id.name)||shadowedRootNames.has(node.id.name))return;
-        rootAliases.add(node.id.name);
-        rootsChanged=true;
+        if(node.type==='VariableDeclarator'&&parent?.type==='VariableDeclaration'&&
+           parent.kind==='const'&&node.id.type==='Identifier'&&
+           !rootAliases.has(node.id.name)&&!shadowedRootNames.has(node.id.name)&&
+           isRootExpression(node.init)) {
+          rootAliases.add(node.id.name);
+          rootsChanged=true;
+        }
+        if(node.type==='CallExpression'&&node.callee.type==='MemberExpression'&&
+           node.callee.object.type==='Identifier'&&node.arguments[0]?.type==='Identifier'&&
+           (setPrototypeOfAliases.has(node.callee.property.type==='Identifier'?node.callee.property.name:'')||
+            ['Object','Reflect'].includes(node.callee.object.name)&&
+            (node.callee.computed?staticString(node.callee.property):
+              node.callee.property.type==='Identifier'?node.callee.property.name:null)==='setPrototypeOf')&&
+           isRootExpression(node.arguments[1])&&!rootAliases.has(node.arguments[0].name)&&
+           !shadowedRootNames.has(node.arguments[0].name)) {
+          rootAliases.add(node.arguments[0].name);
+          rootsChanged=true;
+        }
       });
     }while(rootsChanged);
     walk(caller.ast,node=>{
@@ -5156,7 +5251,7 @@ function collectCrossModuleAmbientParameters(files) {
       const actualIndices=[];
       for(let index=0;index<node.arguments.length;index++) {
         const actual=node.arguments[index];
-        if(actual.type==='Identifier'&&rootAliases.has(actual.name)&&!shadowedRootNames.has(actual.name))actualIndices.push(index);
+        if(isRootExpression(actual))actualIndices.push(index);
       }
       if(!actualIndices.length)return;
       const fileParameters=result.get(resolved.record.file.path)??new Map();
