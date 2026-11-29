@@ -322,7 +322,7 @@ const variants=[
       'record.title=hidden;',
       '{const record={__proto__:null};record.title=hidden;}',
       'export function sample(){return hidden(1);}'
-    ].join('\\n'),
+    ].join('\n'),
     observesSource:false,
     shouldRename:false,
     answer:17
@@ -335,7 +335,7 @@ const variants=[
       'function hidden(input){return input+payload.answer+payload.addend;}',
       'const stored=(record.title=hidden);',
       'export function sample(){return hidden(1);}'
-    ].join('\\n'),
+    ].join('\n'),
     observesSource:false,
     shouldRename:false,
     answer:17
@@ -541,8 +541,8 @@ function executeImportedConsumerGraph(files,entryPath){
     for(const file of files)fs.writeFileSync(path.join(dir,file.path),file.code);
     fs.writeFileSync(path.join(dir,'runner.mjs'),[
       'await import("./'+entryPath+'");',
-      'process.stdout.write(JSON.stringify({answer:globalThis.answer})+"\\\\n");'
-    ].join('\\n'));
+      'process.stdout.write(JSON.stringify({answer:globalThis.answer})+"\\n");'
+    ].join('\n'));
     const result=spawnSync(process.execPath,[path.join(dir,'runner.mjs')],{
       cwd:dir,encoding:'utf8',timeout:15000
     });
@@ -561,13 +561,13 @@ test('private inert record storage preserves a cross-file ESM consumer',()=>{
         'function hidden(input){return input+payload.answer+payload.addend;}',
         'const record={__proto__:null,title:hidden};',
         'export function sample(input){return hidden(input);}'
-      ].join('\\n')
+      ].join('\n')
     },
     {
       path:'b.mjs',sourceType:'module',code:[
         'import {sample} from "./a.mjs";',
         'globalThis.answer=sample(1);'
-      ].join('\\n')
+      ].join('\n')
     }
   ];
   const baseline=executeImportedConsumerGraph(
@@ -599,7 +599,7 @@ test('private inert record storage is admitted in a nested lexical block',()=>{
     '  }',
     '  return hidden(1);',
     '}'
-  ].join('\\n');
+  ].join('\n');
   const baseline=execute(source);
   assert.equal(baseline.answer,17);
   for(const mode of ['coo','sco','sno']){
