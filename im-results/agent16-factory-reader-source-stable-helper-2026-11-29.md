@@ -40,3 +40,12 @@ This resolves the 27/28 expectation without weakening `privateFunctionNodes` or 
 ## Limits
 
 This is a focused Node ESM semantic/source-parity regression, not a full integration acceptance receipt. It does not establish browser parity, source-only attacker cost, resistance to dynamic instrumentation, authorized-environment enforcement, or the universal 2.5x runtime budget. The private helper's source is intentionally transformed; only the exported reader's source is required to remain stable.
+
+
+## Real Chromium source-observer validation
+
+A browser integration case now compiles only the private factory-owner module in COO, then loads that emitted module from an external page module that was deliberately not supplied to the obfuscator. The page host calls the exported reader and inspects read.toString(). Native and emitted DOM text must match exactly: 41:function read(){return privateRead();}. The test also requires two property rewrites and no original field labels in the emitted module.
+
+- Browser test commit: 9cdeede75000d5291a9131f614ee352c71008965, expected-value correction 806fb52720e72377a7715526bac7524beb7dc95e.
+- Real Chromium run: [46221603054](https://github.com/FlareZ123/obfs/actions/runs/46221603054). Its 'Run live browser integration suite' step succeeded and logged 'Chromium PASS: factory-closure source parity 41:function read(){return privateRead();}'. The overall manual-browser workflow is **not green**: a later independent step, 'Demonstrate hostile browser interception of a bound private function target', failed; subsequent if:always evidence steps completed. Do not treat this as a full browser-suite pass.
+- This demonstrates browser execution plus external host observation of the exported wrapper source. It does not demonstrate resistance to an attacker instrumenting the private helper or reading the emitted module source.
