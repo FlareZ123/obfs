@@ -153,9 +153,8 @@ async function run(rounds=13,compact=false){
       // may report zero for millisecond-scale request batches.
       const input=records(count);
       const base={seed:0x4137109d,records:input,repeat};
-      // JIT tiering is one-time SNO initialization for this pure fixture.
-      // Use a longer compact prewarm, and preserve its cost separately rather
-      // than letting tier-up work contaminate the resident execution samples.
+      // Keep application-row warmup small; the selected arithmetic leaf
+      // functions receive a separate shared prewarm at the heaviest workload.
       const warmupRounds=3;
       /** @type {WarmupSummary} */
       const warmup={rounds:warmupRounds,repetitions:repeat,nativeMs:[],snoMs:[],

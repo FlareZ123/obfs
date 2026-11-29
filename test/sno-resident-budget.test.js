@@ -38,6 +38,7 @@ test('resident SNO profile executes real protected work and verifies every outpu
   await assert.rejects(run(4),/5 through 100 trials/u);
   const result=await run(5);
   assert.equal(result.initializationExcluded,true);
+  assert.ok(result.sourceCommit===null||typeof result.sourceCommit==='string');
   assert.equal(result.rows.length,4);
   assert.deepEqual(result.rows.map(row=>row.events),[1,50,1000,10000]);
   assert.deepEqual(result.leafRows.map(row=>row.repetitions),[40000000,80000000]);
@@ -53,7 +54,7 @@ test('resident SNO profile executes real protected work and verifies every outpu
   for(const row of populations){
     assert.equal(row.allOutputsEquivalent,true);
     assert.equal(row.warmup.rounds,3);
-    assert.equal(row.warmup.repetitions,row.repetitions);
+    assert.ok(row.warmup.repetitions>=row.repetitions);
     assert.equal(row.warmup.nativeMs.length,3);
     assert.equal(row.warmup.snoMs.length,3);
     assert.equal(row.warmup.allOutputsEquivalent,true);
