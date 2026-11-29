@@ -3453,7 +3453,7 @@ function observesFunctionSource(ast,importedStrings=new Map(),importedCloneFunct
 
 /** @type {Set<string>} */
 const knownAmbientIdentifiers=new Set([
-  'undefined','NaN','Infinity','arguments',
+  'undefined','NaN','Infinity','arguments','Intl','event',
   'globalThis','global','window','self','top','parent','opener','frames',
   'console','JSON','Math','Date','Array','Object','Reflect',
   'String','Number','Boolean','BigInt','Symbol','RegExp',
@@ -3465,12 +3465,15 @@ const knownAmbientIdentifiers=new Set([
   'parseInt','parseFloat','isNaN','isFinite','encodeURI','decodeURI',
   'encodeURIComponent','decodeURIComponent','escape','unescape',
   'queueMicrotask','setTimeout','clearTimeout','setInterval','clearInterval',
+  'alert','confirm','prompt','print','open','close','focus','blur','postMessage',
+  'addEventListener','removeEventListener','dispatchEvent','getComputedStyle','matchMedia',
   'setImmediate','clearImmediate','requestAnimationFrame','cancelAnimationFrame',
   'requestIdleCallback','cancelIdleCallback','atob','btoa','structuredClone',
   'URL','URLSearchParams','Headers','Request','Response','Blob','File','FormData',
   'AbortController','AbortSignal','TextEncoder','TextDecoder',
   'ReadableStream','WritableStream','TransformStream','CompressionStream','DecompressionStream',
-  'Event','EventTarget','CustomEvent','DOMException','Node','Element','HTMLElement','Document',
+  'Event','EventTarget','CustomEvent','DOMException','Window','Node','Element','HTMLElement','Document',
+  'DOMParser','XMLSerializer',
   'MutationObserver','IntersectionObserver','ResizeObserver',
   'XMLHttpRequest','FileReader','FileReaderSync','fetch','caches','CacheStorage',
   'navigator','document','location','history','screen','performance','crypto',
@@ -3666,6 +3669,7 @@ function createLexicalBindingResolver(ast) {
  * ordinary object-property reads.
  * @param {AstNode} ast
  * @param {Map<string,string>} [importedStrings] Proven immutable ESM imports.
+ * @param {Set<string>} [trustedAmbientGlobals] Explicitly reviewed host globals/property names.
  * @returns {boolean}
  */
 function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientGlobals=new Set()) {
