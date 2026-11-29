@@ -4009,6 +4009,9 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
   }
   // Propagate global-object provenance through member aliases and
   // destructuring only after immutable computed keys have been verified.
+  // Destructuring an unknown property from a global root performs a getter
+  // read even though no MemberExpression appears in the AST.
+  let untrustedGlobalDestructure=false;
   let globalAliasChanged;
   do {
     globalAliasChanged=false;
@@ -4028,14 +4031,21 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
         node.type==='AssignmentExpression'&&node.operator==='='?node.left:null;
       if(pattern?.type==='ObjectPattern'&&isGlobalRootExpression(value,[...ancestors,node])) {
         for(const property of pattern.properties) {
+          if(property.type==='RestElement') {
+            untrustedGlobalDestructure=true;
+            continue;
+          }
           if(property.type!=='Property')continue;
+          const field=property.computed?knownKey(property.key):
+            property.key.type==='Identifier'?property.key.name:
+              staticString(property.key);
+          if(field===null&&!isKnownAmbientName(''))untrustedGlobalDestructure=true;
+          else if(field!==null&&!baseGlobalRoots.has(field)&&
+                  !isKnownAmbientName(field))untrustedGlobalDestructure=true;
           const alias=property.value.type==='Identifier'?property.value:
             property.value.type==='AssignmentPattern'&&
               property.value.left.type==='Identifier'?property.value.left:null;
           if(!alias)continue;
-          const field=property.computed?knownKey(property.key):
-            property.key.type==='Identifier'?property.key.name:
-              staticString(property.key);
           const aliasScope=node.type==='VariableDeclarator'?
             lexical.declarationScope(parent?.kind??'const',ancestors):
             lexical.resolveBinding(alias.name,[...ancestors,node]);
@@ -4213,7 +4223,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       objectAssignAliases.add(node.id.name);
     }
   });
-  let observed=false;
+  let observed=untrustedGlobalDestructure;
   walk(ast,(node,parent,key,ancestors)=>{
     // Object spread and Object.assign read enumerable source values, invoking
     // host getters on a copied global object even when the later copy is local.
