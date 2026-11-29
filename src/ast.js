@@ -4733,11 +4733,11 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       observed=true;
     if(node.type==='CallExpression') {
       const callee=node.callee;
-      const timerMethod=callee.type==='Identifier'&&
-        (['setTimeout','setInterval'].includes(callee.name)&&
-         !lexical.isBound(callee.name,ancestors)||timerAliases.has(callee.name))?
-        callee.name:callee.type==='MemberExpression'&&
-          isGlobalRootExpression(callee.object,ancestors)?
+      const timerMethod=callee.type==='Identifier'?
+        (!lexical.isBound(callee.name,ancestors)&&
+          ['setTimeout','setInterval'].includes(callee.name)?callee.name:
+          timerAliases.has(callee.name)?'setTimeout':null):
+        callee.type==='MemberExpression'&&isGlobalRootExpression(callee.object,ancestors)?
           (callee.computed?knownKey(callee.property):
             callee.property.type==='Identifier'?callee.property.name:null):null;
       if(timerMethod==='setTimeout'||timerMethod==='setInterval') {
