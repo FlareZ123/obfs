@@ -168,6 +168,8 @@ const constantDeclaratorsCache=new WeakMap();
  * @type {WeakMap<AstNode,ReturnType<typeof collectProofInventory>>}
  */
 const proofInventoryCache=new WeakMap();
+/** @type {WeakMap<AstNode,Set<AstNode>>} */
+const privateRecordFunctionStorageCache=new WeakMap();
 
 /**
  * @param {AstNode} ast
@@ -308,6 +310,113 @@ function collectBindingScopes(ast) {
   // Proofs share this immutable parsed AST during one transformation pass.
   bindingScopeCache.set(ast,scopes);
   return scopes;
+}
+
+/**
+ * Prove direct function values stored only in a private, inert local record.
+ * The record must be a unique const object literal with only primitive data
+ * fields, and every binding reference must be a standalone write to an own
+ * data slot or to a null-prototype record. Reads, aliases, escapes, accessors,
+ * computed keys, and non-statement assignments remain unproved.
+ *
+ * @param {AstNode} ast
+ * @param {Map<string,number>} bindings
+ * @param {Map<string,AstNode>} scopes
+ * @param {WeakMap<AstNode,AstNode>} parents
+ * @param {Map<string,{node:AstNode,parent:AstNode|null,key:string|null,ancestors:AstNode[],order:number}[]>} identifierUses
+ * @returns {Set<AstNode>}
+ */
+function collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,identifierUses) {
+  const cached=privateRecordFunctionStorageCache.get(ast);
+  if(cached)return cached;
+  /** @type {Set<AstNode>} */
+  const storageValues=new Set();
+  for(const [name,uses] of identifierUses) {
+    if(bindings.get(name)!==1)continue;
+    const declarationUse=uses.find(use=>
+      use.parent?.type==='VariableDeclarator'&&use.parent.id===use.node);
+    if(!declarationUse)continue;
+    const declarator=declarationUse.parent;
+    const declaration=parents.get(declarator);
+    if(declaration?.type!=='VariableDeclaration'||declaration.kind!=='const'||
+       declarator.id.type!=='Identifier'||
+       declarationUse.ancestors.some(ancestor=>/^Export/.test(ancestor.type)))continue;
+    const scope=scopes.get(name);
+    if(!scope)continue;
+    const init=declarator.init;
+    if(init?.type!=='ObjectExpression'||init.properties.length===0)continue;
+    let nullPrototype=false;
+    let valid=true;
+    const ownDataKeys=new Set();
+    for(const property of init.properties) {
+      if(property.type!=='Property'||property.computed||property.method||
+         property.shorthand||property.kind!=='init'||
+         property.value?.type!=='Literal'||property.value.regex!==undefined) {
+        valid=false;
+        break;
+      }
+      const key=staticName(property.key);
+      if(key===null) {
+        valid=false;
+        break;
+      }
+      const value=property.value.value;
+      if(value!==null&&!['string','number','boolean','bigint'].includes(typeof value)) {
+        valid=false;
+        break;
+      }
+      if(key==='__proto__') {
+        if(value!==null) {
+          valid=false;
+          break;
+        }
+        nullPrototype=true;
+      } else ownDataKeys.add(key);
+    }
+    if(!valid||(!nullPrototype&&ownDataKeys.size===0))continue;
+    let safe=true;
+    let referenceCount=0;
+    /** @type {Set<AstNode>} */
+    const candidateValues=new Set();
+    for(const use of uses) {
+      if(use.node===declarator.id)continue;
+      const parent=use.parent;
+      // Noncomputed property/method names are grammar tokens, not references.
+      if(parent?.type==='Property'&&use.key==='key'&&!parent.computed||
+         parent?.type==='MemberExpression'&&use.key==='property'&&!parent.computed||
+         (parent?.type==='MethodDefinition'||parent?.type==='PropertyDefinition')&&
+           use.key==='key'&&!parent.computed)continue;
+      if(!use.ancestors.includes(scope)||use.node.start<declarator.end) {
+        safe=false;
+        break;
+      }
+      if(parent?.type!=='MemberExpression'||parent.object!==use.node||
+         parent.computed||parent.optional) {
+        safe=false;
+        break;
+      }
+      const property=staticName(parent.property);
+      if(property===null||(!nullPrototype&&!ownDataKeys.has(property))) {
+        safe=false;
+        break;
+      }
+      const assignment=parents.get(parent);
+      const statement=assignment?parents.get(assignment):null;
+      if(assignment?.type!=='AssignmentExpression'||assignment.left!==parent||
+         assignment.operator!=='='||statement?.type!=='ExpressionStatement'||
+         statement.expression!==assignment) {
+        safe=false;
+        break;
+      }
+      referenceCount++;
+      if(assignment.right?.type==='Identifier')candidateValues.add(assignment.right);
+    }
+    if(safe&&referenceCount>0) {
+      for(const value of candidateValues)storageValues.add(value);
+    }
+  }
+  privateRecordFunctionStorageCache.set(ast,storageValues);
+  return storageValues;
 }
 
 /**
@@ -675,11 +784,14 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
     if(!functions.has(source))functions.delete(alias);
   }
 
+  const privateRecordFunctionStorageValues=
+    collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,identifierUses);
   // Source privacy is broader than the identity/consumer summaries above:
-  // any uniquely bound function value used only as a direct call is private
-  // even when its body does not return an identity or a simple parameter read.
-  // Conversely, a value stored, returned, exported, or passed elsewhere can
-  // expose its original body through Function#toString.
+  // any uniquely bound function value used only as a direct call is private.
+  // A narrowly proved private inert-record data write is also nonescaping:
+  // the receiver cannot invoke a setter, be read, or be observed externally.
+  // Conversely, other storage, return, export, or argument uses can expose
+  // the original body through Function#toString.
   const privateFunctionNodes=new Set(directInvokedArrows);
   /** @type {{name:string,node:AstNode,decl:AstNode}[]} */
   const callableBindings=[];
@@ -719,8 +831,12 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
         if(!privateValue)break;
         continue;
       }
-      if(!use.ancestors.includes(scope)||
-         use.parent?.type!=='CallExpression'||
+      if(!use.ancestors.includes(scope)) {
+        privateValue=false;
+        break;
+      }
+      if(privateRecordFunctionStorageValues.has(use.node))continue;
+      if(use.parent?.type!=='CallExpression'||
          use.parent.callee!==use.node||
          use.parent.optional) {
         privateValue=false;
