@@ -372,7 +372,7 @@ const variants=[
   }
   ,
   {
-    name:'global-document-host-sink-still-vetoes-private-record-storage',
+    name:'global-document-function-value-escape-vetoes-private-record-storage',
     source:[
       'const payload={answer:7,addend:9};',
       'function hidden(input){return input+payload.answer+payload.addend;}',
