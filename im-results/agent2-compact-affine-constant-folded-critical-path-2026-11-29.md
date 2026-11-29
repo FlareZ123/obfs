@@ -2,7 +2,7 @@
 
 **Status: intermediate performance evidence only. Not a security result, not a release candidate, and not a general 2.5x compliance claim.**
 
-This follow-up extends [the earlier compact critical-path experiment](polyvariant-compact-critical-path-2026-11-18.md) and the [SNO resident post-init budget study](sno-resident-postinit-budget-2026-11-18.md). It tests whether removing a temporary from the compact affine emitter lets Node/V8 and Chromium fold its literal shares into one runtime addition.
+This follow-up extends [the earlier compact critical-path experiment](polyvariant-compact-critical-path-2026-11-18.md) and the [SNO resident post-init budget study](sno-resident-postinit-budget-2026-11-18.md). It measures the effect of removing a temporary from the compact affine emitter and checks whether that source-shape change affects optimized code generation.
 
 ## Change
 
@@ -51,7 +51,7 @@ The earlier compact implementation was measured in run `46198477775`; the new em
 | Linux | 2.736x | 2.274x | 4 / 4 | 2.002x | 2.002x | 3 / 3 |
 | Windows | 2.603x | 2.603x | 8 / 8 | 2.080x | 2.091x | 3 / 3 |
 
-The new-emitter run has lower observed 400m ratios and fewer strict breaches in this 13-pair comparison, but the optimized-code probe does not support attributing this to fewer hot-path instructions. The timing difference remains unexplained; source-size reduction is the established change. At 200m, Linux improves from 2.269x to 1.834x with no strict breach; Windows moves from 1.727x to 2.128x and has two CPU-only strict breaches. This shorter workload is more sensitive to tiering and measurement variance.
+The new-emitter run has lower observed 400m ratios and fewer strict breaches in this 13-pair comparison, but the optimized-code probe does not support attributing this to fewer hot-path instructions. The timing difference remains unexplained; source-size reduction is the established change. At 200m, Linux's observed ratio falls from 2.269x to 1.834x with no strict breach; Windows's observed ratio rises from 1.727x to 2.128x and has two CPU-only strict breaches. This shorter workload is more sensitive to tiering and measurement variance; these observations do not establish a causal speedup.
 
 The timing table is an observed run-to-run comparison, not proof that the source rewrite caused the measured difference. The Node 22.23.4 optimized-code probe below shows identical optimized code size and hot-path arithmetic for the old and new expression forms; treat the timing delta as unexplained until an old/new 51-pair comparison and full generated-module disassembly isolate it.
 
