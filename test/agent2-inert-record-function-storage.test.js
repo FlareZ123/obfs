@@ -37,6 +37,32 @@ const variants=[
     answer:17
   },
   {
+    name:'const-anonymous-function-expression-in-private-record',
+    source:[
+      'const record={__proto__:null};',
+      'const payload={answer:7,addend:9};',
+      'const hidden=function(input){return input+payload.answer+payload.addend;};',
+      'record.title=hidden;',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:false,
+    shouldRename:true,
+    answer:17
+  },
+  {
+    name:'named-function-expression-self-reference-remains-conservative',
+    source:[
+      'const record={__proto__:null};',
+      'const payload={answer:7};',
+      'const hidden=function self(input){return input===0?payload.answer:self(input-1)+payload.answer;};',
+      'record.title=hidden;',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:false,
+    shouldRename:false,
+    answer:14
+  },
+  {
     name:'own-title-data-private-record',
     source:[
       'const record={title:""};',
