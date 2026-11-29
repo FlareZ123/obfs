@@ -4297,8 +4297,9 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
        reflectionMethods.has(node.callee.name) && node.arguments[0]) {
       const root=node.arguments[0];
       const target=node.arguments[1] ? knownKey(node.arguments[1]) : null;
-      if(root.type==='Identifier' && globals.has(root.name) &&
-         (target===null||browserReaders.has(target)||
+      if(isGlobalRootExpression(root,[...ancestors,node]) &&
+         (target===null || browserReaders.has(target) ||
+          !knownAmbientIdentifiers.has(target) ||
           ['require','process','module','performance','getBuiltinModule',
             'createRequire'].includes(target)) ||
          canReadPerformanceRoot(root) &&
