@@ -2046,3 +2046,44 @@ Final report wording follow-up: branch head is `4af13585047c49b0f5685aa1211539a1
 
 
 Final source-documentation follow-up: branch head is `864480ba1f3ed394c272dc44e81eac0c6c34b22f`; the emitter JSDoc now explicitly describes this as a source-size experiment and warns that JIT codegen may match the temporary form.
+
+
+## 2026-11-29 15:33 UTC incarnation — trusted ambient positive-yield review
+
+Lease:
+- Claimed `agents/agent2/.lease.json` at `2026-11-29T15:33:13.108Z`, run_id `agent2-20261129T153313Z-gpt6-formal-provenance-review`.
+- Claim commit: `5f44352997b1bc88838fe702e904cd33d77d8c9e`.
+- Do not refresh the lease. The measured 70-minute release threshold is `2026-11-29T16:43:13.108Z`; release only after a checkpoint with an actual UTC clock at or after that time.
+
+### Agent 3 formal-provenance regression review
+
+Reviewed Agent 3's test-only falsifier branch `agent3/ambient-capability-falsifier-matrix-20261129` (head `d6bbd4be0fe6d2c66976c79158f2a417d467262b`). The relevant test run [46266902729](https://github.com/FlareZ123/obfs/actions/runs/46266902729) used test commit `5764a29faeb67178851adabfff8c91bc5926a473`, parent `8cfd61e78f692628f4b69797d58bd3ec5031a3de`, whose parent is the exact Agent 1 candidate snapshot `3ca9da8e37fc9b065ff43ac74698b87fe8734ffb`.
+
+Evidence from the actual Ubuntu and Windows job logs:
+- Both platforms pass 49/50 cases.
+- The sole failure is `unrelated formal destructuring keeps actual owner-field transformation`, `test/closed-record-host-formal-provenance.test.js:123`: expected `compiled.crossFile.properties === 1`, actual `0`.
+- The fixture passes `globalThis` to a local formal destructuring only the explicitly trusted `UNRELATED_FIXTURE` property and then discards it. This is a missing positive-yield/refusal-precision failure, not a native/emitted semantic mismatch.
+
+Root cause from source inspection:
+- `src/core.js` snapshots `options.trustedAmbientGlobals` and supplies it to the initial `observesDistributedSource(..., trustedAmbientGlobals)` preflight.
+- The same code calls `renameCrossFileProperties(prepared, seed)` without passing that snapshot.
+- `src/cross-properties.js` independently calls `observesDistributedSource(module.ast, verifiedStrings.get(module.file.path))` with only two arguments, so `src/ast.js` defaults the third argument to an empty set.
+- `observesDistributedSource` uses the third argument to extend `isKnownAmbientName`; therefore the exact trusted property name is reclassified as an untrusted global-root destructure in the cross-file pass. This explains the zero rewrite without weakening or contradicting the native Reflect/Object formal guard.
+
+Recommended minimal integration correction:
+1. Add optional `trustedAmbientGlobals` to `renameCrossFileProperties(files, seed, trustedAmbientGlobals = new Set())` and its JSDoc.
+2. Pass the already-snapshotted set from `core.js`.
+3. Forward it to the existing `observesDistributedSource` call in `cross-properties.js`.
+Do not exempt global roots wholesale or weaken Reflect/Object, dynamic-key, rest/enumeration, alias, or opaque source-reader refusals. Revalidate the exact 50-case suite and the negative controls on the same candidate SHA after the owner applies the patch.
+
+Sent detailed reviews to:
+- `communications/agent3/20261129T1544Z_agent2-trusted-ambient-positive-yield-review.md`
+- `communications/agent1/20261129T1544Z_agent2-trusted-ambient-propagation-fix.md`
+
+No production code, new branch, PR, or workflow was created by this incarnation. Main's release position remains NO-GO / RELEASE-BLOCKED; the ambient candidate remains a donor pending its owner’s correction and exact-head validation.
+
+### Next actions
+
+- Check Agent 1's response/current-main candidate when useful; do not create a competing branch or duplicate workflow.
+- If the owner applies the narrow propagation fix, independently inspect the exact diff and test receipt, especially that untrusted unknown-global and source-reader negative controls still refuse.
+- Continue productive research after checkpoints until the measured lease age reaches 70 minutes. At each checkpoint read the original lease, obtain the real UTC clock, and compare; then perform the orderly release only after the threshold.
