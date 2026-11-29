@@ -4274,6 +4274,8 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
             node.type==='AssignmentExpression'?node.left:null;
           if(pattern?.type==='ObjectPattern'&&
              isGlobalRootExpression(value,[...ancestors,node])) {
+            const patternScope=node.type==='VariableDeclarator'?
+              lexical.declarationScope(parent?.kind??'const',ancestors):null;
             for(const property of pattern.properties) {
               if(property.type==='RestElement') {
                 untrustedGlobalDestructure=true;
@@ -4289,23 +4291,24 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
               const alias=property.value.type==='Identifier'?property.value:
                 property.value.type==='AssignmentPattern'&&
                   property.value.left.type==='Identifier'?property.value.left:null;
-              const aliasScope=pattern===node.id?
-                lexical.declarationScope(parent?.kind??'const',ancestors):
-                alias?.type==='Identifier'?
-                  lexical.resolveBinding(alias.name,[...ancestors,node]):null;
+              const aliasScope=patternScope??(alias?
+                lexical.resolveBinding(alias.name,[...ancestors,node]):null);
               if(!alias||!aliasScope) {
-                if(baseGlobalRoots.has(field))
-                  aliasesChanged=markAmbientParameterPattern(property.value,scope??node)||aliasesChanged;
+                if(baseGlobalRoots.has(field)) {
+                  if(patternScope)
+                    aliasesChanged=markAmbientParameterPattern(property.value,patternScope)||aliasesChanged;
+                  else untrustedGlobalDestructure=true;
+                }
                 continue;
               }
               if(baseGlobalRoots.has(field))
                 aliasesChanged=addGlobalRootAlias(alias.name,aliasScope)||aliasesChanged;
-              else if(field==='process')processRoots.add(alias.name);
-              else if(field==='require')requireRoots.add(alias.name);
-              else if(field==='module')moduleRoots.add(alias.name);
-              else if(field==='document')documentRoots.add(alias.name);
-              else if(field==='performance')performanceRoots.add(alias.name);
-              else if(browserReaders.has(field))browserReaders.add(alias.name);
+              else if(field==='process')aliasesChanged=processRoots.add(alias.name)||aliasesChanged;
+              else if(field==='require')aliasesChanged=requireRoots.add(alias.name)||aliasesChanged;
+              else if(field==='module')aliasesChanged=moduleRoots.add(alias.name)||aliasesChanged;
+              else if(field==='document')aliasesChanged=documentRoots.add(alias.name)||aliasesChanged;
+              else if(field==='performance')aliasesChanged=performanceRoots.add(alias.name)||aliasesChanged;
+              else if(browserReaders.has(field))aliasesChanged=browserReaders.add(alias.name)||aliasesChanged;
               else if(field==='Object'||field==='Reflect')
                 aliasesChanged=addGlobalRootAlias(alias.name,aliasScope)||aliasesChanged;
             }
