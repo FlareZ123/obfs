@@ -169,3 +169,51 @@ test('direct exported-object proof refuses an unlisted ambient source getter',as
     await fs.rm(dir,{recursive:true,force:true});
   }
 });
+
+
+test('global-object and alias access to an ambient source getter veto property rewriting',async()=>{
+  const state='export const state={secretField:23};';
+  const variants=[
+    ['globalThis property','const source=globalThis.ambientFilesystem.source;'],
+    ['globalThis self alias','const source=globalThis.globalThis.ambientFilesystem.source;'],
+    ['root alias','const root=globalThis;const source=root.ambientFilesystem.source;'],
+    ['Reflect.get','const source=Reflect.get(globalThis,"ambientFilesystem").source;'],
+    ['descriptor getter','const descriptor=Object.getOwnPropertyDescriptor(globalThis,"ambientFilesystem");'+
+      'const source=descriptor.get.call(globalThis).source;']
+  ];
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-global-object-ambient-getter-'));
+  try {
+    await atomicWrite(path.join(dir,'host.mjs'),
+      'import fs from "node:fs";'+
+      'Object.defineProperty(globalThis,"ambientFilesystem",{configurable:true,get(){return {'+
+      'get source(){return fs.readFileSync(new URL("./state.mjs",import.meta.url),"utf8");}'+
+      '};}});');
+    /** @param {import('../src/core').SourceFile[]} sources */
+    async function execute(sources) {
+      for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
+      const result=spawnSync(process.execPath,['--import','./host.mjs','./main.mjs'],{
+        cwd:dir,encoding:'utf8'
+      });
+      assert.equal(result.status,0,result.stderr);
+      return result.stdout;
+    }
+    for(const [label,body] of variants) {
+      const main='import {state} from "./state.mjs";'+body+
+        'console.log(JSON.stringify([source.includes("secretField"),state.secretField]));';
+      const files=/** @type {import('../src/core').SourceFile[]} */([
+        {path:'state.mjs',sourceType:'module',code:state},
+        {path:'main.mjs',sourceType:'module',code:main}
+      ]);
+      const baseline=await execute(files);
+      const output=obfuscateFiles(files,{
+        mode:'coo',seed:'agent1-global-object-ambient-getter-'+label,
+        closedWorld:true,strings:false,identifiers:false
+      });
+      const emitted=await execute(output.files);
+      assert.equal(emitted,baseline,label+' changed host-visible getter behavior');
+      assert.equal(output.crossFile.properties,0,label+' must veto the direct-object rename');
+    }
+  } finally {
+    await fs.rm(dir,{recursive:true,force:true});
+  }
+});
