@@ -50,6 +50,7 @@ jobs:
           path: compact-coo-browser-${{ runner.os }}.log
           if-no-files-found: error
       - name: Retain raw SNO resident and compact CPU evidence
+        if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: sno-resident-${{ runner.os }}
