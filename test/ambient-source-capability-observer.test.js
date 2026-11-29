@@ -2,7 +2,7 @@
 
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
-const {parse,observesDistributedSource}=require('../src/ast');
+const {parse,observesDistributedSource,observesFunctionSource}=require('../src/ast');
 
 /**
  * @param {string} source
@@ -93,6 +93,22 @@ test('standard global properties and ordinary local object reads remain eligible
     'const state={secretField:23};console.log(state.secretField);',
     'const key="Math";console.log(globalThis[key]);'
   ])assert.equal(observes(source),false,source);
+});
+
+
+test('explicitly trusted app globals do not become source observers in the statement-flow graph',()=>{
+  const source='import {route} from "./math.mjs";'+
+    'export function runSession(seed,events,host){'+
+    'const hostKeys=Object.keys(host);const history=[];const callTrace=[];'+
+    'let accumulator=seed;for(const event of events){'+
+    'const result=route(accumulator,event.value);accumulator=Number(result);'+
+    'history.push({kind:event.kind,value:accumulator});'+
+    'host.emit(tag=>callTrace.push(tag));}'+
+    'return {accumulator,hostKeys,history,callTrace,hostTag:globalThis.appTag};}';
+  const ast=parse(source,'module');
+  assert.equal(observesDistributedSource(ast,new Map(),new Set(['appTag'])),false,
+    'distributed source observer');
+  assert.equal(observesFunctionSource(ast),false,'function source observer');
 });
 
 test('dynamic scope remains a source-observation veto',()=>{
