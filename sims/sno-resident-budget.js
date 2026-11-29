@@ -208,32 +208,38 @@ async function run(rounds=13,compact=false){
     // surrounding stateful session and JSON work in the main application.
     /** @type {ResidentRow[]} */
     const leafRows=[];
-    // Warm the selected leaf functions once at the heaviest compact workload.
-    // Both measured repeat counts use the same already-tiered function bodies.
-    // This avoids paying the full warmup cost twice while keeping its CPU
-    // receipts separate from resident execution.
-    const leafWarmupRepeat=compact?400000000:80000000;
+    // V8 tier-up is workload-sensitive across supported host platforms.
+    // Windows stabilizes with one shared 400m prewarm; Linux needs a prewarm
+    // at each measured repeat count. Keep every prewarm receipt explicit.
     const leafWarmupRounds=compact?12:3;
-    const leafWarmupBase=/** @type {Request} */ ({
-      id:0,seed:0x4137109d,records:[],mode:'leaves',repeat:leafWarmupRepeat
-    });
-    /** @type {WarmupSummary} */
-    const leafWarmup={rounds:leafWarmupRounds,repetitions:leafWarmupRepeat,
-      nativeMs:[],snoMs:[],nativeCpuMs:[],snoCpuMs:[],allOutputsEquivalent:true};
-    for(let i=0;i<leafWarmupRounds;i++){
-      const request={...leafWarmupBase,id:++id};
-      const original=await submit(native,request);
-      const published=await submit(sno,request);
-      assert.equal(published.digest,original.digest);
-      leafWarmup.nativeMs.push(original.ms);
-      leafWarmup.snoMs.push(published.ms);
-      leafWarmup.nativeCpuMs.push(original.cpuMs);
-      leafWarmup.snoCpuMs.push(published.cpuMs);
-    }
+    /** @param {number} repetitions @returns {Promise<WarmupSummary>} */
+    const warmupLeaves=async repetitions=>{
+      const base=/** @type {Request} */ ({
+        id:0,seed:0x4137109d,records:[],mode:'leaves',repeat:repetitions
+      });
+      /** @type {WarmupSummary} */
+      const warmup={rounds:leafWarmupRounds,repetitions,nativeMs:[],snoMs:[],
+        nativeCpuMs:[],snoCpuMs:[],allOutputsEquivalent:true};
+      for(let i=0;i<leafWarmupRounds;i++){
+        const request={...base,id:++id};
+        const original=await submit(native,request);
+        const published=await submit(sno,request);
+        assert.equal(published.digest,original.digest);
+        warmup.nativeMs.push(original.ms);
+        warmup.snoMs.push(published.ms);
+        warmup.nativeCpuMs.push(original.cpuMs);
+        warmup.snoCpuMs.push(published.cpuMs);
+      }
+      return warmup;
+    };
+    const sharedLeafWarmup=compact&&process.platform==='win32'
+      ? await warmupLeaves(400000000)
+      : null;
     for(const repeat of compact?[200000000,400000000]:[40000000,80000000]){
       const base=/** @type {Request} */ ({
         id:0,seed:0x4137109d,records:[],mode:'leaves',repeat
       });
+      const warmup=sharedLeafWarmup??await warmupLeaves(compact?repeat:80000000);
       /** @type {number[]} */
       const nativeMs=[];
       /** @type {number[]} */
@@ -265,7 +271,7 @@ async function run(rounds=13,compact=false){
         cpuBudget:pairedBudgetBound(nativeCpuMs,snoCpuMs),
         strictOverBudgetPairs:nativeMs.filter((ms,index)=>snoMs[index]>2.5*ms).length,
         strictCpuOverBudgetPairs:nativeCpuMs.filter((ms,index)=>snoCpuMs[index]>2.5*ms).length,
-        allOutputsEquivalent:true,warmup:leafWarmup
+        allOutputsEquivalent:true,warmup
       });
     }
     const populations=[...rows,...leafRows];
