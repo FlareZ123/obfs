@@ -616,9 +616,9 @@ test('factory proof refuses a case-folded import alias to an in-group exporter',
     {path:'state.mjs',sourceType:'module',
       code:'export function makeState(){return {secretField:17};}'},
     {path:'canonical.mjs',sourceType:'module',
-      code:'import {makeState} from "./state.mjs";console.log(makeState().secretField);'},
+      code:'import {makeState} from "./state.mjs";const value=makeState();console.log(value.secretField);'},
     {path:'case-alias.mjs',sourceType:'module',
-      code:'import {makeState} from "./STATE.mjs";console.log(makeState().secretField);'},
+      code:'import {makeState} from "./STATE.mjs";const value=makeState();console.log(value.secretField);'},
     {path:'entry.mjs',sourceType:'module',
       code:'import "./canonical.mjs";import "./case-alias.mjs";'}
   ]);
