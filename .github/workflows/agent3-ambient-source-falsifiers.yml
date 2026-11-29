@@ -18,7 +18,7 @@ jobs:
       - name: Install declared dependencies
         run: npm install --no-package-lock --ignore-scripts
       - name: Run ambient source-reader and runtime differential falsifiers
-        run: node --test test/ambient-source-capability-observer.test.js test/cross-file-identity-return.test.js
+        run: node --test test/ambient-source-capability-observer.test.js test/cross-file-identity-return.test.js test/closed-record-host-formal-provenance.test.js
       - name: Run JSDoc typecheck even when falsifiers fail
         if: always()
         run: npm run typecheck
