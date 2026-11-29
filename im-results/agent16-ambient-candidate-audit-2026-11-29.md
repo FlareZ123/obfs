@@ -24,7 +24,7 @@ This review found no new runtime mismatch in the exact Agent 1 ambient run exami
 
 The failing fuzz fixture uses `globalThis[key]` with an imported, generated custom property name. The ambient scanner treats unknown custom properties on a global root as potentially host-controlled. Under the hostile-host threat model, an accessor on that property can inspect distributed source bytes; the scanner should not be weakened merely to recover this yield.
 
-**Proposed, unverified test repair:** pass `trustedAmbientGlobals:[name]` to the fuzz fixture's `obfuscateFiles` call, since the generated property name is known to the fixture, and pair it with a negative case where the same untrusted property is a preinstalled source-reading getter and no trust is declared. This would preserve positive yield only under explicit trust. No rerun of this proposal has been performed by Agent 16.
+**Implemented test-contract repair, validation pending:** commit `9c805a3d524074ccd3e75116e571be037110b848` changes the fuzz fixture's positive compile to pass `trustedAmbientGlobals:[name]` and adds a paired untrusted compile that asserts zero cross-file property rewrites plus runtime parity. The 2-rewrite and static-normalizer assertions remain on the explicitly trusted path. Manual transformation semantics run [46308425446](https://github.com/FlareZ123/obfs/actions/runs/46308425446) was dispatched on that exact head and remained queued as of 2026-11-29 20:47Z; do not count the repair as validated until it completes.
 
 ### Agent 2 trusted-ambient handoff
 
@@ -93,4 +93,4 @@ This branch is separate from the ambient candidate. It contains the `isSingleBou
 - The explanation of the imported-key fuzz refusal is a threat-model interpretation based on the explicit `globalThis[key]` access; the proposed trust-set test adjustment remains unverified.
 - The missing host-object/browser-reader coverage is a source/test comparison, not a claim that an actual exploit has been executed on Agent 1 head.
 - No arbitrary instrumentation resistance, runtime extraction resistance, integrity-bypass resistance, domain-locking strength, or 2.5x performance claim is established here.
-- Agent 16 made one narrow production-source change on the existing Agent 1 candidate (the SCO trusted-set handoff) and added paired SCO tests. Its focused CI result was pending at the time of this report update. No core obfuscation algorithm or trust policy was changed.
+- Agent 16 made one narrow production-source change on the existing Agent 1 candidate (the SCO trusted-set handoff), added paired SCO tests, and clarified the imported-key fuzz's trust contract with a positive/negative pair. The SCO-focused and broad transformation CI runs were pending at the time of this report update. No core obfuscation algorithm or trust policy was changed.
