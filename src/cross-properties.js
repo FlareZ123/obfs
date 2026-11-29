@@ -2100,6 +2100,7 @@ function observesCrossModuleDistributedSource(files,trustedAmbientGlobals=/** @t
     aliasesChanged=false;
     for(const [filename,module] of modules) {
       const imported=importedByFile.get(filename);
+      if(!imported)continue;
       walk(module.ast,(node,parent)=>{
         if(node.type!=='VariableDeclarator'||parent?.type!=='VariableDeclaration'||
            parent.kind!=='const'||node.id.type!=='Identifier'||
@@ -2119,6 +2120,7 @@ function observesCrossModuleDistributedSource(files,trustedAmbientGlobals=/** @t
   const calls=[];
   for(const [filename,module] of modules) {
     const imported=importedByFile.get(filename);
+    if(!imported)continue;
     walk(module.ast,(node,parent,key,ancestors)=>{
       if(node.type!=='CallExpression'&&node.type!=='NewExpression')return;
       if(node.callee.type!=='Identifier')return;
@@ -2159,38 +2161,13 @@ function observesCrossModuleDistributedSource(files,trustedAmbientGlobals=/** @t
     while(used.has(parameterName)||parameterName===probeName)parameterName+='_';
     let propertyName='__obfsCrossModuleUnknownAmbientProperty';
     while(trustedAmbientGlobals.has(propertyName))propertyName+='_';
-    const id=name=>({type:'Identifier',name});
-    const probeDeclaration={
-      type:'VariableDeclaration',
-      kind:'const',
-      declarations:[{
-        type:'VariableDeclarator',
-        id:id(probeName),
-        init:{
-          type:'ArrowFunctionExpression',
-          params:[id(parameterName)],
-          body:{
-            type:'MemberExpression',
-            object:id(parameterName),
-            property:id(propertyName),
-            computed:false,
-            optional:false
-          },
-          expression:true,
-          async:false,
-          generator:false
-        }
-      }]
-    };
-    const probeCall={
-      type:'ExpressionStatement',
-      expression:{
-        type:'CallExpression',
-        callee:id(probeName),
-        arguments:[argument],
-        optional:false
-      }
-    };
+    const probeProgram=parse(
+      `const ${probeName}=(${parameterName})=>${parameterName}.${propertyName};${probeName}(undefined);`,
+      'module'
+    );
+    const probeDeclaration=probeProgram.body[0];
+    const probeCall=probeProgram.body[1];
+    probeCall.expression.arguments[0]=argument;
     let functionIndex=-1;
     for(let index=ancestors.length-1;index>=0;index--) {
       const type=ancestors[index].type;
@@ -2235,13 +2212,14 @@ function observesCrossModuleDistributedSource(files,trustedAmbientGlobals=/** @t
       }
     }
     if(!targetBody)targetBody=module.ast.body;
-    const originalLength=targetBody.length;
-    targetBody.push(probeDeclaration,probeCall);
+    const body=targetBody??/** @type {AstNode[]} */ (module.ast.body);
+    const originalLength=body.length;
+    body.push(probeDeclaration,probeCall);
     try {
       return observesDistributedSource(module.ast,importedStrings.get(module.file.path),
         trustedAmbientGlobals,rootSeedsByFile.get(module.file.path));
     } finally {
-      targetBody.length=originalLength;
+      body.length=originalLength;
       restoreFunctionBody?.();
     }
   }
@@ -2257,6 +2235,7 @@ function observesCrossModuleDistributedSource(files,trustedAmbientGlobals=/** @t
       }
       const target=call.info.target;
       const seeds=rootSeedsByFile.get(target.file.path);
+      if(!seeds)return true;
       for(let index=0;index<call.args.length;index++) {
         if(!hasGlobalRootArgument(call.caller,call.args[index],call.ancestors))continue;
         if(index>=target.fn.params.length)return true;
