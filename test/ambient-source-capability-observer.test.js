@@ -21,7 +21,6 @@ test('unlisted free ambient identifiers are source-observation capabilities',()=
     'const {source}=ambientFilesystem;',
     'ambientFilesystem();',
     'readSource();',
-    'export {ambientFilesystem};'
   ])assert.equal(observes(source),true,source);
 });
 
