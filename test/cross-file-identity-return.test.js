@@ -5,6 +5,7 @@ const {test}=require('node:test');
 const fs=require('node:fs/promises');
 const os=require('node:os');
 const path=require('node:path');
+const {pathToFileURL}=require('node:url');
 const {spawnSync}=require('node:child_process');
 const {obfuscateFiles}=require('../src');
 const {atomicWrite}=require('../src/atomic');
@@ -674,5 +675,56 @@ test('factory importer inventory rejects ambiguous URL and filesystem path alias
     });
     assert.equal(output.crossFile.properties,0,
       'Ambiguous path alias must cancel the complete cross-file proof: '+JSON.stringify(specifier));
+  }
+});
+
+
+test('external host Function#toString can recover keys rewritten inside an exported factory',async()=>{
+  const factory='export function makeState(){return {secretField:17,otherField:5};}';
+  const main='import {makeState} from "./state.mjs";'+
+    'const value=makeState();console.log(value.secretField+value.otherField);';
+  const files=/** @type {import('../src/core').SourceFile[]} */ ([
+    {path:'state.mjs',sourceType:'module',code:factory},
+    {path:'main.mjs',sourceType:'module',code:main}
+  ]);
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-exported-factory-source-'));
+  try {
+    /** @param {string} root @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
+    async function write(root,sources) {
+      await fs.mkdir(root,{recursive:true});
+      for(const file of sources)await atomicWrite(path.join(root,file.path),file.code);
+    }
+    /** @param {string} root @returns {Promise<string>} */
+    async function execute(root) {
+      const result=spawnSync(process.execPath,[path.join(root,'main.mjs')],{
+        encoding:'utf8',timeout:7000
+      });
+      assert.equal(result.status,0,result.stderr);
+      return result.stdout;
+    }
+    const nativeRoot=path.join(directory,'native');
+    await write(nativeRoot,files);
+    const nativeNamespace=await import(pathToFileURL(path.join(nativeRoot,'state.mjs')).href);
+    const nativeSource=Function.prototype.toString.call(nativeNamespace.makeState);
+    assert.match(nativeSource,/secretField/u);
+    assert.match(nativeSource,/otherField/u);
+    const nativeOutput=await execute(nativeRoot);
+    for(const mode of ['coo','sno','sco']) {
+      const output=obfuscateFiles(files,{
+        mode,seed:'external-exported-factory-source-'+mode,
+        closedWorld:true,strings:false,identifiers:false
+      });
+      assert.equal(output.crossFile.properties,2,mode);
+      const emittedRoot=path.join(directory,mode);
+      await write(emittedRoot,output.files);
+      const emittedNamespace=await import(pathToFileURL(path.join(emittedRoot,'state.mjs')).href);
+      const emittedSource=Function.prototype.toString.call(emittedNamespace.makeState);
+      assert.notEqual(emittedSource,nativeSource,
+        mode+': an external importer can observe the rewritten exported factory body');
+      assert.doesNotMatch(emittedSource,/secretField|otherField/u,mode);
+      assert.equal(await execute(emittedRoot),nativeOutput,mode);
+    }
+  } finally {
+    await fs.rm(directory,{recursive:true,force:true});
   }
 });
