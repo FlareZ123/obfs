@@ -20,7 +20,7 @@ async function main(){
   ].join('');
   const result=obfuscateFiles([{path:'route.mjs',sourceType:'module',code:source}],{
     mode:'coo',seed:'statement-flow-browser-20261116',
-    strings:false,properties:false,identifiers:false,
+    strings:false,properties:false,identifiers:false,trustedAmbientGlobals:['hostApi'],
     experimentalStatementFlow:{'route.mjs':['route']}
   });
   assert.equal(result.files[0].metrics.statementFlowFunctions,1);
@@ -28,7 +28,7 @@ async function main(){
   assert.match(transformed,/switch\(/u);
   const compactSet=obfuscateFiles([{path:'route.mjs',sourceType:'module',code:source}],{
     mode:'coo',seed:'statement-flow-browser-20261116',
-    strings:false,properties:false,identifiers:false,
+    strings:false,properties:false,identifiers:false,trustedAmbientGlobals:['hostApi'],
     experimentalStatementFlow:{'route.mjs':['route']},
     experimentalStatementFlowCompact:true
   });
@@ -39,6 +39,7 @@ async function main(){
   const layeredSet=obfuscateFiles([{path:'route.mjs',sourceType:'module',code:source}],{
     mode:'coo',seed:'statement-flow-layered-browser-20261116',
     strings:true,properties:true,identifiers:true,allowedHosts:['127.0.0.1'],
+    trustedAmbientGlobals:['hostApi'],
     experimentalStatementFlow:{'route.mjs':['route']}
   });
   assert.equal(layeredSet.files[0].metrics.statementFlowFunctions,1);
@@ -47,6 +48,7 @@ async function main(){
   const compactLayeredSet=obfuscateFiles([{path:'route.mjs',sourceType:'module',code:source}],{
     mode:'coo',seed:'statement-flow-layered-browser-20261116',
     strings:true,properties:true,identifiers:true,allowedHosts:['127.0.0.1'],
+    trustedAmbientGlobals:['hostApi'],
     experimentalStatementFlow:{'route.mjs':['route']},
     experimentalStatementFlowCompact:true
   });
