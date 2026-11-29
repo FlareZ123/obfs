@@ -52,6 +52,10 @@ test('resident SNO profile executes real protected work and verifies every outpu
     populations.every(row=>row.cpuBudget.decision==='supported'));
   for(const row of populations){
     assert.equal(row.allOutputsEquivalent,true);
+    assert.equal(row.warmup.rounds,3);
+    assert.equal(row.warmup.nativeMs.length,3);
+    assert.equal(row.warmup.snoMs.length,3);
+    assert.equal(row.warmup.allOutputsEquivalent,true);
     if(row.events===0)assert.ok(row.repetitions>=40000000);
     assert.equal(row.nativeMs.length,5);
     assert.equal(row.snoMs.length,5);

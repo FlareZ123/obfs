@@ -15,7 +15,8 @@ const {emitSno}=require('./polyvariant-app-sno');
 /** @typedef {{kind:string,payload:string}[]} Records */
 /** @typedef {{id:number,seed:number,records:Records,repeat:number,mode?:'application'|'leaves'}} Request */
 /** @typedef {{id:number,emitted:number,ms:number,cpuMs:number,digest:string}} Reply */
-/** @typedef {{events:number,repetitions:number,nativeMs:number[],snoMs:number[],nativeCpuMs:number[],snoCpuMs:number[],budget:ReturnType<typeof pairedBudgetBound>,cpuBudget:ReturnType<typeof pairedBudgetBound>,strictOverBudgetPairs:number,strictCpuOverBudgetPairs:number,allOutputsEquivalent:boolean}} ResidentRow */
+/** @typedef {{rounds:number,nativeMs:number[],snoMs:number[],nativeCpuMs:number[],snoCpuMs:number[],allOutputsEquivalent:boolean}} WarmupSummary */
+/** @typedef {{events:number,repetitions:number,nativeMs:number[],snoMs:number[],nativeCpuMs:number[],snoCpuMs:number[],budget:ReturnType<typeof pairedBudgetBound>,cpuBudget:ReturnType<typeof pairedBudgetBound>,strictOverBudgetPairs:number,strictCpuOverBudgetPairs:number,allOutputsEquivalent:boolean,warmup:WarmupSummary}} ResidentRow */
 /** @typedef {{child:import('node:child_process').ChildProcessWithoutNullStreams,lines:readline.Interface,iterator:AsyncIterableIterator<string>,stderr:string}} ResidentWorker */
 
 /**
@@ -152,12 +153,22 @@ async function run(rounds=13,compact=false){
       // may report zero for millisecond-scale request batches.
       const input=records(count);
       const base={seed:0x4137109d,records:input,repeat};
-      // Warm both engines on the same exact workload before collecting pairs.
-      for(let i=0;i<3;i++){
+      // JIT tiering is one-time SNO initialization for this pure fixture.
+      // Use a longer compact prewarm, and preserve its cost separately rather
+      // than letting tier-up work contaminate the resident execution samples.
+      const warmupRounds=compact?8:3;
+      /** @type {WarmupSummary} */
+      const warmup={rounds:warmupRounds,nativeMs:[],snoMs:[],
+        nativeCpuMs:[],snoCpuMs:[],allOutputsEquivalent:true};
+      for(let i=0;i<warmupRounds;i++){
         const request={...base,id:++id};
         const original=await submit(native,request);
         const published=await submit(sno,request);
         assert.equal(published.digest,original.digest);
+        warmup.nativeMs.push(original.ms);
+        warmup.snoMs.push(published.ms);
+        warmup.nativeCpuMs.push(original.cpuMs);
+        warmup.snoCpuMs.push(published.cpuMs);
       }
       /** @type {number[]} */
       const nativeMs=[];
@@ -191,7 +202,7 @@ async function run(rounds=13,compact=false){
         budget,cpuBudget,
         strictOverBudgetPairs:nativeMs.filter((ms,index)=>snoMs[index]>2.5*ms).length,
         strictCpuOverBudgetPairs:nativeCpuMs.filter((ms,index)=>snoCpuMs[index]>2.5*ms).length,
-        allOutputsEquivalent:true
+        allOutputsEquivalent:true,warmup
       });
     }
     // Direct selected-function stress detects overhead diluted by the
@@ -204,11 +215,22 @@ async function run(rounds=13,compact=false){
       const base=/** @type {Request} */ ({
         id:0,seed:0x4137109d,records:[],mode:'leaves',repeat
       });
-      for(let i=0;i<3;i++){
+      // The selected arithmetic functions need a longer JIT prewarm than
+      // the ordinary session workload. The warmup is explicitly reported as
+      // SNO initialization and is not silently folded into resident samples.
+      const warmupRounds=compact?8:3;
+      /** @type {WarmupSummary} */
+      const warmup={rounds:warmupRounds,nativeMs:[],snoMs:[],
+        nativeCpuMs:[],snoCpuMs:[],allOutputsEquivalent:true};
+      for(let i=0;i<warmupRounds;i++){
         const request={...base,id:++id};
         const original=await submit(native,request);
         const published=await submit(sno,request);
         assert.equal(published.digest,original.digest);
+        warmup.nativeMs.push(original.ms);
+        warmup.snoMs.push(published.ms);
+        warmup.nativeCpuMs.push(original.cpuMs);
+        warmup.snoCpuMs.push(published.cpuMs);
       }
       /** @type {number[]} */
       const nativeMs=[];
@@ -241,7 +263,7 @@ async function run(rounds=13,compact=false){
         cpuBudget:pairedBudgetBound(nativeCpuMs,snoCpuMs),
         strictOverBudgetPairs:nativeMs.filter((ms,index)=>snoMs[index]>2.5*ms).length,
         strictCpuOverBudgetPairs:nativeCpuMs.filter((ms,index)=>snoCpuMs[index]>2.5*ms).length,
-        allOutputsEquivalent:true
+        allOutputsEquivalent:true,warmup
       });
     }
     const populations=[...rows,...leafRows];
