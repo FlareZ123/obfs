@@ -175,6 +175,9 @@ test('global-object and alias access to an ambient source getter veto property r
   const state='export const state={secretField:23};';
   const variants=[
     ['globalThis property','const source=globalThis.ambientFilesystem.source;'],
+    ['globalThis destructuring','const {ambientFilesystem}=globalThis;const source=ambientFilesystem.source;'],
+    ['globalThis destructuring alias','const {ambientFilesystem:reader}=globalThis;const source=reader.source;'],
+    ['globalThis rest destructuring','const {...copy}=globalThis;const source=copy.ambientFilesystem.source;'],
     ['globalThis self alias','const source=globalThis.globalThis.ambientFilesystem.source;'],
     ['root alias','const root=globalThis;const source=root.ambientFilesystem.source;'],
     ['Reflect.get','const source=Reflect.get(globalThis,"ambientFilesystem").source;'],
