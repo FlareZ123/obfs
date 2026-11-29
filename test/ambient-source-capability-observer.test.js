@@ -148,6 +148,26 @@ test('all exact statement-flow compact-app modules remain outside source observa
   }
 });
 
+test('global roots remain source-capable through this, proxies, prototypes, and object copies',()=>{
+  for(const [source,sourceType] of [
+    ['this.ambientFilesystem.source;','script'],
+    ['const root=new Proxy(globalThis,{});root.ambientFilesystem.source;','module'],
+    ['const root=Object.create(globalThis);root.ambientFilesystem.source;','module'],
+    ['const copy={...globalThis};copy.ambientFilesystem.source;','module'],
+    ['const copy=Object.assign({},globalThis);copy.ambientFilesystem.source;','module'],
+    ['Object.assign({},globalThis);','module']
+  ])assert.equal(observes(source,sourceType),true,source);
+});
+
+test('ordinary object copies and module-top-level this remain eligible',()=>{
+  for(const [source,sourceType] of [
+    ['const root={};root.ambientFilesystem.source;','module'],
+    ['const root=Object.create({});root.ambientFilesystem.source;','module'],
+    ['const copy={...{known:1}};copy.known;','module'],
+    ['const read=()=>this;','module']
+  ])assert.equal(observes(source,sourceType),false,source);
+});
+
 test('dynamic scope remains a source-observation veto',()=>{
   assert.equal(observes('with(globalThis){ambientFilesystem.source;}', 'script'),true);
   assert.equal(observes('eval("globalThis.ambientFilesystem.source");'),true);
