@@ -4139,6 +4139,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
     }
   }while(functionAliasChanged);
   /** @param {AstNode|null|undefined} expression @param {AstNode[]} ancestors @returns {AstNode|null} */
+  /** @param {AstNode|null|undefined} expression @param {AstNode[]} ancestors @returns {AstNode|null} */
   function resolveLocalFunction(expression,ancestors) {
     if(expression?.type==='FunctionExpression'||expression?.type==='ArrowFunctionExpression')
       return expression;
@@ -4245,6 +4246,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       }
     }
   });
+  /** @param {AstNode} node @param {AstNode[]} ancestors @returns {{target:AstNode,args:AstNode[]}|null} */
   function localInvocation(node,ancestors) {
     if(node.type==='NewExpression') {
       const target=resolveLocalFunction(node.callee,ancestors);
@@ -4343,11 +4345,12 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       if(node.type!=='CallExpression'&&node.type!=='NewExpression')return;
       const invocation=localInvocation(node,ancestors);
       if(!invocation)return;
-      for(let index=0;index<invocation.target.params.length;index++) {
-        const parameter=invocation.target.params[index];
+      const parameters=/** @type {AstNode[]} */ (invocation.target.params);
+      for(let index=0;index<parameters.length;index++) {
+        const parameter=parameters[index];
         const argument=invocation.args[index];
         if(parameter.type==='RestElement') {
-          if(invocation.args.slice(index).some(value=>value&&
+          if(invocation.args.slice(index).some((/** @type {AstNode} */ value)=>value&&
              isGlobalRootExpression(value,[...ancestors,node]))&&
              markAmbientParameterPattern(parameter,invocation.target))
             parameterFlowChanged=true;
@@ -4752,7 +4755,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
     if(node.type==='SpreadElement'&&parent?.type==='ObjectExpression'&&
        isGlobalRootExpression(node.argument,[...ancestors,node]))observed=true;
     if(node.type==='CallExpression'&&node.callee.type==='Identifier'&&
-       objectAssignAliases.has(node.callee.name)&&(/** @type {AstNode[]} */ (node.arguments)).some(argument=>
+       objectAssignAliases.has(node.callee.name)&&(/** @type {AstNode[]} */ (node.arguments)).some((/** @type {AstNode} */ argument)=>
          isGlobalRootExpression(argument,[...ancestors,node])))observed=true;
     if(node.type==='CallExpression'&&node.callee.type==='MemberExpression'&&
        ['Object','Reflect'].includes(node.callee.object.type==='Identifier'?node.callee.object.name:'')&&
