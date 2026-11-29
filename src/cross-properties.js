@@ -2976,6 +2976,18 @@ function renameCrossFileProperties(files,seed) {
         if(safe)factories.push({name,binding,literal,props,names});
       }
 
+      // A direct eval in the exporter can read or replace the mutable
+      // function binding through the module lexical environment without
+      // creating an Identifier node. The importer-side owner proof already
+      // refuses dynamic scope; apply the same boundary to the factory owner.
+      let hasDynamicScope=false;
+      walk(exporter.ast,node=>{
+        if(node.type==='WithStatement'||
+           node.type==='CallExpression'&&node.callee.type==='Identifier'&&
+             node.callee.name==='eval')hasDynamicScope=true;
+      });
+      if(hasDynamicScope)continue;
+
       for(const factory of factories) {
         /** @type {{file:string,source:string,proof:NonNullable<ReturnType<typeof proveLocalObject>>}[]} */
         const users=[];
