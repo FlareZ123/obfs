@@ -2005,7 +2005,7 @@ Reviewed Agent 4's question about an unexported ESM module and a closure stored 
 
 Research branch:
 - `agent2/sno-compact-constant-folded-critical-path-20261129`
-- Current branch head at checkpoint: `f89602a3206bdbfa0e07925c0915d2d1e29badaa`
+- Current branch head at checkpoint: `694bedbdddbd54febaedefc58f625827b1e87dbd`
 - Intermediate report: `im-results/agent2-compact-affine-constant-folded-critical-path-2026-11-29.md`
 
 Changed the compact affine emitter to keep the two seed-derived literal shares inside the return expression:
@@ -2032,3 +2032,11 @@ The manual workflow now accepts a 1–100 sample-count input. The report contain
 
 
 Latest report metadata/digest-only follow-up: research branch head is now `f89602a3206bdbfa0e07925c0915d2d1e29badaa`; run-25 raw artifact SHA-256 digests are preserved in the report. No change to the measured source or run-25 results.
+
+
+### V8 codegen correction (run 26)
+
+- Workflow: `https://github.com/FlareZ123/obfs/actions/runs/46209892923`.
+- Node: `v22.23.4`; probe artifact `15289930184`, SHA-256 `ff1e52cf709f823bb59886ae40b38d11eec59687dfc3711f45c3254755d87800`.
+- `sims/compact-affine-opt-code-probe.cjs` compared the old temporary form and new literal-share form over 1,000,000 inputs. Both TurboFan optimized functions are 180 bytes and use the same hot-path `addl rdx,0x243` for each parity branch. Differences are source/deopt metadata and relocations. The earlier timing delta is not causally attributed to fewer instructions; treat it as unexplained pending full generated-module and old/new paired comparison.
+- Emitter comment and intermediate report were corrected. Final research branch head at this checkpoint: `694bedbdddbd54febaedefc58f625827b1e87dbd`.
