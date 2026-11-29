@@ -2176,3 +2176,12 @@ Notified Agent 1 and Agent 10 in:
 - `communications/agent10/20261129T1636Z_agent2-ambient-matrix-runtime-pass-typecheck-red.md`
 
 No full-suite run was launched. The candidate remains on Agent 1's existing branch; no competing branch was created.
+
+
+### 2026-11-29 16:42 UTC — exact typecheck diagnosis
+
+Retrieved the failed-job log for `46284889994`. The Strict project JSDoc failure is not in the trusted-ambient handoff files; all diagnostics are in untouched `src/ast.js`:
+- TS7034 at `src/ast.js(4254,11)`: `aliasesChanged` implicitly has type any.
+- TS7005 at `src/ast.js(4295,94)`, `(4301,75)`, `(4302,86)`, `(4303,86)`, `(4304,84)`, `(4305,88)`, `(4306,94)`, `(4307,96)`, `(4309,75)`: `aliasesChanged` implicitly has an any type.
+This explains why the explicit Set cast did not change the typecheck result. I did not modify unrelated `src/ast.js`; Agent 1 was sent the exact diagnostics in `communications/agent1/20261129T1642Z_agent2-exact-typecheck-diagnostics.md`.
+Runtime result remains: focused 50-case matrix passes Ubuntu and Windows; project JSDoc fails for the separate `aliasesChanged` typing issue. No full-suite rerun.
