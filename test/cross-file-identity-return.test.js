@@ -841,3 +841,40 @@ test('closed-world internal exported reader can rename its private factory owner
     await fs.rm(directory,{recursive:true,force:true});
   }
 });
+
+
+test('closed-world internal reader remains source-sensitive when the entry observes its source',()=>{
+  const state='function make(){return {secretField:17,otherField:5};}'+
+    'const owner=make();'+
+    'export function read(){return owner.secretField+owner.otherField;}';
+  const entry='import {read} from "./state.mjs";console.log(read.toString());';
+  const output=obfuscateFiles([
+    {path:'state.mjs',sourceType:'module',code:state},
+    {path:'entry.mjs',sourceType:'module',code:entry}
+  ],{
+    mode:'coo',seed:'closed-world-internal-reader-source-observer',
+    closedWorld:true,strings:false,identifiers:false
+  });
+  const stateFile=output.files.find(file=>file.path==='state.mjs');
+  assert.equal(stateFile?.metrics.objects,0);
+  assert.equal(stateFile?.metrics.properties,0);
+  assert.equal(stateFile?.code,state);
+});
+
+test('closed-world internal reader is not private when the entry re-exports it',()=>{
+  const state='function make(){return {secretField:17,otherField:5};}'+
+    'const owner=make();'+
+    'export function read(){return owner.secretField+owner.otherField;}';
+  const entry='export {read} from "./state.mjs";';
+  const output=obfuscateFiles([
+    {path:'state.mjs',sourceType:'module',code:state},
+    {path:'entry.mjs',sourceType:'module',code:entry}
+  ],{
+    mode:'coo',seed:'closed-world-internal-reader-reexport',
+    closedWorld:true,strings:false,identifiers:false
+  });
+  const stateFile=output.files.find(file=>file.path==='state.mjs');
+  assert.equal(stateFile?.metrics.objects,0);
+  assert.equal(stateFile?.metrics.properties,0);
+  assert.equal(stateFile?.code,state);
+});
