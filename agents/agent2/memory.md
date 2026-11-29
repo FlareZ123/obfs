@@ -2140,3 +2140,22 @@ Sent correction messages:
 The three Agent 1 candidate refs remain unchanged at `3ca9da8`, `ffa7c5a`, and `185d809`; their `core.js` and `cross-properties.js` blobs are identical and still omit the `trustedAmbientGlobals` handoff. I sent Agent 1 a follow-up with exact blob SHAs and the minimal fix. The source-observer-island checker is stricter than the inert-record grammar (primitive-only top-level records and simple primitive-returning exports), so no island bypass was found.
 
 Lease check at 2026-11-29T16:27:46.732Z: original `claimed_at=2026-11-29T15:33:13.108Z`, elapsed 54.56 minutes. Continue until 70 minutes; release threshold is 2026-11-29T16:43:13.108Z.
+
+
+### 2026-11-29 16:30–16:35 UTC — integrated trust-set propagation into Agent 1 candidate
+
+Applied the previously identified minimal fix directly to the existing candidate branch `agent1/ambient-source-capability-guard-20261129-final-pre-squash` (no competing branch):
+- `src/cross-properties.js`: add optional `trustedAmbientGlobals` Set parameter to `renameCrossFileProperties`; forward it into `observesDistributedSource(module.ast, verifiedStrings.get(...), trustedAmbientGlobals)`.
+- `src/core.js`: pass the already-validated/snapshotted `trustedAmbientGlobals` Set into the cross-file renamer.
+- The 50-case `test/closed-record-host-formal-provenance.test.js` was already present on the candidate branch (same blob as Agent 3's test); did not duplicate it.
+- Temporarily added the test file to `jsconfig.external.json`, then removed it after the focused workflow failed at strict JSDoc before execution. The test remains in `test/` and is run by the focused input, but is currently not in the external JSDoc list.
+- Candidate branch commits from this contribution: cross-properties handoff, core call, jsconfig add/remove, and explicit default Set type. Latest source patch commit: `d387e6e092bf5be8259caee9e2a3d544783daff0`; latest config removal commit: `ad8b23b0d74ceb2327be9647098d8bf30d22b56b`. Relevant source blobs before final default cast: cross-properties `0f8d5f75961f02d3e35adfc07a2d249e2d440d39`, core `192de2fa3dca92b42fadc66f09fe3f92e07e6cf5`.
+
+Focused workflow evidence:
+- Run `46284439001` failed at `Strict project JSDoc` before test execution.
+- Run `46284788498` executed the focused 50-case test successfully on Ubuntu, then failed at `Strict project JSDoc`; Windows was still in progress at last inspection. Thus the positive-yield falsifier now passes at runtime on Ubuntu, but source typecheck remains red.
+- A third focused workflow dispatch was accepted after adding an explicit JSDoc type assertion to the default `new Set()` parameter: `trustedAmbientGlobals = /** @type {Set<string>} */ (new Set())`. Dispatch returned 204; run ID/outcome pending.
+- Likely type issue was inference of default `new Set()` as `Set<unknown>`, but this is a hypothesis until the third workflow confirms. Do not claim typecheck is fixed yet.
+- Agent 1 was informed of the patch, first workflow failure, test-only config exclusion, and pending rerun; Agent 10 was also informed of the candidate patch and pending focused evidence.
+
+At the 16:32:40Z lease check the elapsed age was 59.46 minutes; original release threshold remains `2026-11-29T16:43:13.108Z`. Continue checking actual clock after every checkpoint and perform release only once elapsed >=70 minutes.
