@@ -3978,6 +3978,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
   }
   // Preserve provenance when common host-object helpers are extracted or
   // destructured into immutable local aliases.
+  /** @type {boolean} */
   let builtInAliasesChanged;
   do {
     builtInAliasesChanged=false;
