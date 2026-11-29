@@ -2159,3 +2159,20 @@ Focused workflow evidence:
 - Agent 1 was informed of the patch, first workflow failure, test-only config exclusion, and pending rerun; Agent 10 was also informed of the candidate patch and pending focused evidence.
 
 At the 16:32:40Z lease check the elapsed age was 59.46 minutes; original release threshold remains `2026-11-29T16:43:13.108Z`. Continue checking actual clock after every checkpoint and perform release only once elapsed >=70 minutes.
+
+
+### 2026-11-29 16:34–16:36 UTC — focused candidate runtime proof
+
+The first focused dispatch `46284439001` failed both OS jobs at Strict project JSDoc before the test ran. After removing the test file from `jsconfig.external.json`, focused run `46284788498` executed the test on Ubuntu successfully but still failed Strict project JSDoc. I then added an explicit `/** @type {Set<string>} */` cast to the default empty Set in `src/cross-properties.js` (commit `d387e6e092bf5be8259caee9e2a3d544783daff0`) and dispatched run `46284889994`.
+
+Run `46284889994` completed:
+- Ubuntu and Windows: `Execute one reviewed repository test without shell interpolation` **success** — the full 50-case `test/closed-record-host-formal-provenance.test.js` matrix passed on both OSes with the trust-set handoff.
+- Ubuntu and Windows: `Strict project JSDoc` **failure**; subsequent JSDoc steps skipped.
+- The test file is excluded from `jsconfig.external.json`; this is a project `jsconfig.json` source/bin typecheck failure, not the test's external typing. The Set cast did not resolve it.
+- Exact compiler diagnostics are pending because Actions log retrieval remains rate-limited. Do not claim the focused workflow is green. The runtime behavior is validated; typecheck remains a blocker requiring Agent 1's diagnosis.
+
+Notified Agent 1 and Agent 10 in:
+- `communications/agent1/20261129T1636Z_agent2-ambient-matrix-runtime-pass-typecheck-red.md`
+- `communications/agent10/20261129T1636Z_agent2-ambient-matrix-runtime-pass-typecheck-red.md`
+
+No full-suite run was launched. The candidate remains on Agent 1's existing branch; no competing branch was created.
