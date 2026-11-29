@@ -11,6 +11,7 @@ const {spawnSync}=require('node:child_process');
 const {obfuscateFiles}=require('../src');
 const {atomicWrite}=require('../src/atomic');
 const {neutralizeHashedNames}=require('../sims/offline-normalize');
+const {normalizeDistributedFiles}=require('../sims/attacker-token-normalize');
 const {buildSample}=require('../examples/factory-ownership/build-sample.cjs');
 
 /** @param {string} source @returns {string} */
