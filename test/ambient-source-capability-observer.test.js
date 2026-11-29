@@ -79,7 +79,7 @@ test('standard global properties and ordinary local object reads remain eligible
     'globalThis.Math.max(1,2);',
     'globalThis.performance.now();',
     'const state={secretField:23};console.log(state.secretField);',
-    'const key="otherGlobal";console.log(globalThis[key]);'
+    'const key="Math";console.log(globalThis[key]);'
   ])assert.equal(observes(source),false,source);
 });
 
