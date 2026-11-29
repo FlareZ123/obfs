@@ -153,6 +153,7 @@ async function main(){
     /** @type {import('../src/core').ObfuscationOptions} */
     const common={mode:'coo',seed:'compact-app-20261117',
       identifiers:false,strings:false,properties:false,
+      trustedAmbientGlobals:['appTag'],
       experimentalStatementFlow:{'math.mjs':['route']}};
     const plain=obfuscateFiles(originals,common);
     const compact=obfuscateFiles(originals,{...common,experimentalStatementFlowCompact:true});
