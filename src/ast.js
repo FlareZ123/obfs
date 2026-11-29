@@ -3965,6 +3965,30 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
    */
   function isGlobalRootExpression(value,ancestors) {
     if(value?.type==='Identifier')return isGlobalRootName(value.name,ancestors);
+    if(value?.type==='ThisExpression') {
+      // In classic scripts, top-level this is the global object. In ESM,
+      // top-level/arrow this is undefined, but an ordinary function's
+      // receiver is caller-controlled and may be globalThis.
+      if(ancestors.some(ancestor=>
+        ancestor.type==='StaticBlock'||ancestor.type==='PropertyDefinition'||
+        ancestor.type==='FieldDefinition'))return false;
+      return ast.sourceType!=='module' ||
+        ancestors.some(ancestor=>
+          ancestor.type==='FunctionDeclaration'||ancestor.type==='FunctionExpression');
+    }
+    // A Proxy over the global object preserves its property-get capability.
+    // Object.create(globalThis) likewise inherits global accessors.
+    if(value?.type==='NewExpression'&&value.callee.type==='Identifier'&&
+       value.callee.name==='Proxy'&&value.arguments[0]) {
+      return isGlobalRootExpression(value.arguments[0],ancestors);
+    }
+    if(value?.type==='CallExpression'&&value.callee.type==='MemberExpression'&&
+       value.callee.object.type==='Identifier'&&value.callee.object.name==='Object') {
+      const method=value.callee.computed?knownKey(value.callee.property):
+        value.callee.property.type==='Identifier'?value.callee.property.name:null;
+      if(method==='create'&&value.arguments[0])
+        return isGlobalRootExpression(value.arguments[0],ancestors);
+    }
     if(value?.type!=='MemberExpression')return false;
     const key=value.computed?knownKey(value.property):
       value.property.type==='Identifier'?value.property.name:null;
@@ -4169,6 +4193,10 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
   }
   let observed=false;
   walk(ast,(node,parent,key,ancestors)=>{
+    // Object spread and Object.assign read enumerable source values, invoking
+    // host getters on a copied global object even when the later copy is local.
+    if(node.type==='SpreadElement'&&parent?.type==='ObjectExpression'&&
+       isGlobalRootExpression(node.argument,[...ancestors,node]))observed=true;
     if(lexical.isReference(node,parent,key,ancestors)&&!lexical.isBound(node.name,ancestors)&&
        !isKnownAmbientName(node.name))observed=true;
     if(node.type==='WithStatement'||node.type==='CallExpression'&&
@@ -4240,6 +4268,8 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       }
       if(node.callee.object.type==='Identifier' &&
          node.callee.object.name==='Object' && method==='assign') {
+        if(node.arguments.slice(1).some(argument=>
+          isGlobalRootExpression(argument,[...ancestors,node])))observed=true;
         const scriptTarget=isScriptElementTarget(node.arguments[0]);
         for(const item of node.arguments.slice(1)) {
           if(item.type!=='ObjectExpression'){
