@@ -112,24 +112,29 @@ test('explicitly trusted app globals do not become source observers in the state
 });
 
 
-test('all statement-flow compact-app modules remain outside source observation when appTag is trusted',()=>{
-  const files=[
-    ['math.mjs','export function route(seed,value){return Math.imul(seed^Number(value),0x45d9f3b); }'],
-    ['state.mjs','import {route} from "./math.mjs";'+
-      'export function runSession(seed,events,host){'+
-      'const hostKeys=Object.keys(host);const history=[];const callTrace=[];'+
-      'let accumulator=seed;for(const event of events){'+
-      'const result=route(accumulator,event.value);accumulator=Number(result);'+
-      'history.push({kind:event.kind,value:accumulator});'+
-      'host.emit(tag=>callTrace.push(tag));}'+
-      'return {accumulator,hostKeys,history,callTrace,hostTag:globalThis.appTag};}'],
-    ['entry.mjs','import {runSession} from "./state.mjs";'+
-      'const result=runSession(7,[{kind:"alpha",value:3},{kind:"beta",value:5}],{'+
-      'emit(tag){return tag;}});'+
-      'console.log(JSON.stringify([result.accumulator,result.hostKeys,result.history,'+
-      'result.callTrace,result.hostTag]));']
-  ];
-  for(const [path,source] of files) {
+test('all exact statement-flow compact-app modules remain outside source observation when appTag is trusted',()=>{
+  const math=[
+    'export function route(value,kind,notify){',
+    'var x=value|0;','var y=Math.imul(x,31)|0;','var z=(y^0x45d9f3b)|0;',
+    'if(kind==="up"){notify("up");x=(x+13)|0;x=(x^71)|0;x=(x+37)|0;y=(y-x)|0;y=(y^0x1f1f)|0;y=(y+143)|0;}',
+    'else if(kind==="down"){notify("down");x=(x-29)|0;x=(x^19)|0;x=(x+53)|0;y=(y+x)|0;y=(y^0x3333)|0;y=(y-113)|0;}',
+    'else{notify("flat");x=(x^11)|0;x=(x+83)|0;y=(y-x)|0;y=(y^0x7777)|0;y=(y+67)|0;}',
+    'var t=(x^y^z)|0;t=(Math.imul(t,73)+131)|0;t=(t^0x12345)|0;return t|0;}'
+  ].join('\n');
+  const state=[
+    'import {route} from "./math.mjs";',
+    'export function runSession(seed,events,host){',
+    'let accumulator=seed|0;','const history=[];','const hostKeys=Object.keys(host).sort();',
+    'for(const event of events){','const reflected=Object.keys(event).sort();',
+    'const amount=Number(event.amount);','const callTrace=[];',
+    'const transformed=route((accumulator+amount)|0,event.kind,tag=>{',
+    'callTrace.push(tag);','host.emit(tag,reflected);','});',
+    'accumulator=(Math.imul(accumulator^transformed,16777619)+event.kind.length)|0;',
+    'history.push({result:transformed,keys:reflected,calls:callTrace});','}',
+    'return JSON.stringify({accumulator,history,hostKeys,hostTag:globalThis.appTag});','}'
+  ].join('\n');
+  const entry='export {runSession} from "./state.mjs";';
+  for(const [path,source] of [['math.mjs',math],['state.mjs',state],['entry.mjs',entry]]) {
     const ast=parse(source,'module');
     assert.equal(observesDistributedSource(ast,new Map(),new Set(['appTag'])),false,
       path+' distributed source observer');
