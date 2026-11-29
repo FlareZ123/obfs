@@ -3619,7 +3619,7 @@ function createLexicalBindingResolver(ast) {
   /**
    * @param {string} name
    * @param {AstNode[]} ancestors
-   * @returns {boolean}
+   * @returns {AstNode|null}
    */
   function resolveBinding(name,ancestors) {
     let scope=nearestScope(ancestors);
