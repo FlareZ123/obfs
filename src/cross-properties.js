@@ -2148,6 +2148,7 @@ function observesCrossModuleDistributedSource(files,trustedAmbientGlobals=/** @t
    * @returns {boolean}
    */
   function hasGlobalRootArgument(module,argument,ancestors) {
+    if(argument===null)return true;
     if(!argument)return false;
     if(argument.type==='SpreadElement')return true;
     const used=new Set();
