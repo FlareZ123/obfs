@@ -31,7 +31,8 @@ function graph(mutation){
       "import {inspectRecord} from './record.mjs';",
       mutation,
       "const result=inspectRecord('externalFormat');",
-      'const observed=await globalThis.HOST_OBSERVATION;',
+      mutation.includes('HOST_REFLECT') ?
+        'const observed=await globalThis.HOST_OBSERVATION;' : 'const observed=null;',
       'console.log(JSON.stringify([state.secretField,result.value,observed]));'
     ].join('\n')}
   ];
