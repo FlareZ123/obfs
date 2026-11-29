@@ -50,9 +50,12 @@ test('lexically bound local names are not mistaken for ambient globals',()=>{
 test('global-object properties outside the standard ambient set fail closed',()=>{
   for(const source of [
     'globalThis.ambientFilesystem.source;',
+    'globalThis.globalThis.ambientFilesystem.source;',
+    'const root=globalThis;root.globalThis.ambientFilesystem.source;',
     'globalThis["ambientFilesystem"].source;',
     'const key="ambientFilesystem";globalThis[key].source;',
     'const root=globalThis;root.ambientFilesystem.source;',
+    'const root=globalThis;function read(){return root.ambientFilesystem.source;}',
     'const root=window;root.ambientFilesystem.source;',
     'const root=globalThis.window;root.ambientFilesystem.source;',
     'const {window:root}=globalThis;root.ambientFilesystem.source;',
@@ -70,6 +73,7 @@ test('lexically shadowed global-object names remain local',()=>{
     'function read(globalThis){return globalThis.ambientFilesystem.source;}',
     'function read(window){return window.ambientFilesystem.source;}',
     'const root=globalThis;function read(root){return root.ambientFilesystem.source;}',
+    'const root=globalThis;{const root={};root.ambientFilesystem.source;}',
     'const root=globalThis;function read(){const root={};return root.ambientFilesystem?.source;}'
   ])assert.equal(observes(source),false,source);
 });
