@@ -151,6 +151,10 @@ test('all exact statement-flow compact-app modules remain outside source observa
 
 test('local function formals inherit global-root provenance from direct callers',()=>{
   const sources=[
+    'const read=root=>root.ambientFilesystem.source;read(globalThis);',
+    'const read=function(root){return root.ambientFilesystem.source;};read(globalThis);',
+    'const read=root=>root.ambientFilesystem.source;const alias=read;alias(globalThis);',
+    'const read=root=>root.ambientFilesystem.source;const alias=read;const alias2=alias;alias2(globalThis);',
     'function read(root){return root.ambientFilesystem.source;}read(globalThis);',
     'function Reader(root){return root.ambientFilesystem.source;}new Reader(globalThis);',
     'function read(root=globalThis){return root.ambientFilesystem.source;}read();',
