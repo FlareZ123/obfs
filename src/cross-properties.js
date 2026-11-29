@@ -2251,8 +2251,9 @@ function observesCrossModuleDistributedSource(files,trustedAmbientGlobals=/** @t
       }
     }
     for(const [filename,module] of modules) {
-      if(observesDistributedSource(module.ast,importedStrings.get(filename),
-        trustedAmbientGlobals,rootSeedsByFile.get(filename)))return true;
+      const seeds=rootSeedsByFile.get(filename);
+      if(seeds&&seeds.size>0&&observesDistributedSource(module.ast,
+        importedStrings.get(filename),trustedAmbientGlobals,seeds))return true;
     }
   }
   return false;
