@@ -60,6 +60,32 @@ const variants=[
     answer:17
   },
   {
+    name:'local-document-own-data-record-is-private',
+    source:[
+      'const document={title:""};',
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'document.title=hidden;',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:false,
+    shouldRename:true,
+    answer:17
+  },
+  {
+    name:'local-document-null-prototype-record-is-private',
+    source:[
+      'const document={__proto__:null};',
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'document.title=hidden;',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:false,
+    shouldRename:true,
+    answer:17
+  },
+  {
     name:'null-prototype-private-record',
     source:[
       'const record={__proto__:null};',
