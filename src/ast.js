@@ -4079,10 +4079,22 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       if(scope)registerLocalFunction(node.id.name,scope,node);
     }
     if((node.type==='FunctionExpression'||node.type==='ArrowFunctionExpression')&&
-       parent?.type==='VariableDeclarator'&&parent.id.type==='Identifier'&&
-       parent.kind==='const') {
-      const scope=lexical.resolveBinding(parent.id.name,ancestors);
-      if(scope)registerLocalFunction(parent.id.name,scope,node);
+       parent?.type==='VariableDeclarator'&&parent.id.type==='Identifier') {
+      // The declaration kind belongs to VariableDeclaration, not its
+      // VariableDeclarator child. Only immutable const bindings are stable
+      // enough to summarize as local callable targets.
+      let declarationKind=null;
+      for(let index=ancestors.length-1;index>=0;index--) {
+        const ancestor=ancestors[index];
+        if(ancestor.type==='VariableDeclaration'&&ancestor.declarations.includes(parent)) {
+          declarationKind=ancestor.kind;
+          break;
+        }
+      }
+      if(declarationKind==='const') {
+        const scope=lexical.resolveBinding(parent.id.name,ancestors);
+        if(scope)registerLocalFunction(parent.id.name,scope,node);
+      }
     }
   });
   /** @type {Array<{name:string,scope:AstNode,sourceName:string,sourceScope:AstNode}>} */

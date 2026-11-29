@@ -176,7 +176,7 @@ test('global-object and alias access to an ambient source getter veto property r
   const variants=[
     ['globalThis property','const source=globalThis.ambientFilesystem.source;'],
     ['function formal','function read(root){return root.ambientFilesystem.source;}const source=read(globalThis);'],
-    ['constructor formal','function Reader(root){return root.ambientFilesystem.source;}const source=new Reader(globalThis);'],
+    ['constructor formal','function Reader(root){this.source=root.ambientFilesystem.source;}const source=new Reader(globalThis).source;'],
     ['default formal','function read(root=globalThis){return root.ambientFilesystem.source;}const source=read();'],
     ['rest formal second argument','function read(...roots){return roots[1].ambientFilesystem.source;}const source=read(7,globalThis);'],
     ['apply formal with argument hole','function read(first,root){return root.ambientFilesystem.source;}const source=read.apply(null,[,globalThis]);'],
