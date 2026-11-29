@@ -2010,7 +2010,7 @@ function isInertEarlierValue(value,ownerStart,primitives) {
  * @param {Set<string>} [trustedAmbientGlobals]
  * @returns {{files:SourceFile[],objects:number,properties:number}}
  */
-function renameCrossFileProperties(files,seed,trustedAmbientGlobals = new Set()) {
+function renameCrossFileProperties(files,seed,trustedAmbientGlobals = /** @type {Set<string>} */ (new Set())) {
   // Mixed executable formats can hide ESM consumers. The closed-world
   // integrator additionally promises that these explicitly declared inert
   // style/image/font assets are served with non-JavaScript MIME types and
