@@ -4126,7 +4126,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
     const scope=lexical.resolveBinding(expression.name,ancestors);
     return scope?localFunctionsByScope.get(scope)?.get(expression.name)??null:null;
   }
-  /** @param {AstNode[]} args @returns {AstNode[]} */
+  /** @param {(AstNode|null)[]} args @returns {AstNode[]} */
   function expandLiteralCallArguments(args) {
     /** @type {AstNode[]} */
     const expanded=[];
