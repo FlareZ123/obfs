@@ -27,6 +27,18 @@ const variants=[
     sourceObserved:false
   },
   {
+    name:'function-valued-object-literal-__proto__-is-not-a-data-slot',
+    source:[
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'const record={__proto__:hidden,title:0};',
+      'export function run(){record.title=hidden;return hidden(1);}'
+    ].join('\n'),
+    setup:'',
+    shouldRename:false,
+    sourceObserved:false
+  },
+  {
     name:'ordinary-record-__proto__-assignment-invokes-inherited-setter',
     source:[
       'const payload={answer:7,addend:9};',
