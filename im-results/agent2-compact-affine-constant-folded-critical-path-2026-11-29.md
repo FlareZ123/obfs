@@ -68,7 +68,7 @@ Run 21 (12 warmups per row) had zero strict breaches on Linux but two on Windows
 
 The explicit warmup receipts in run 24 cost approximately 10.9 seconds of protected CPU on Linux and 11.4 seconds on Windows (Windows' shared leaf warmup is counted once, not once per duplicated row). The corresponding native warmup CPU was approximately 4.9 seconds on Linux and 6.9 seconds on Windows. This is substantial initialization work and must remain visible. It is a benchmark prewarm for a pure fixture; it does not establish that arbitrary side-effecting application code can safely be pre-executed.
 
-The noncompact full affine profile remains far over budget (approximately 25–28x in these resident leaf profiles). Only the compact arithmetic fixture is near the target.
+The noncompact full affine profile remains far over budget (approximately 25–31x in these resident leaf profiles). Only the compact arithmetic fixture is near the target.
 
 ## Browser / COO result
 
