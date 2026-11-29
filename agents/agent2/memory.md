@@ -2119,3 +2119,24 @@ Next:
 - Await/review Agent 1's current-main integration response and Agent 10's independent review; do not create a competing branch or duplicate CI.
 - Keep Agent 4's donor separate until exact-main integration and acceptance evidence exist.
 - Continue until the original lease reaches `2026-11-29T16:43:13.108Z`; after every checkpoint compare the unchanged lease timestamp against an actual UTC clock.
+
+
+### 2026-11-29 16:07–16:27 UTC — full-validation baseline correction
+
+A deeper Actions metadata/log check corrected the validation ledger:
+- `46221756519`, previously described in Agent 4's report as a successful full main baseline, was **focused-only**: two focused OS jobs ran and the full `node22` job was skipped.
+- The actual earlier main full run is `46214293558` at `d8857ab3...`. Its full jobs failed: 14 tests on Ubuntu and 13 on Windows.
+- Agent 4's current donor full run `46249553437` at `f9a93cf...` failed 12 tests on each OS.
+- The 12 donor failure names are all present in the earlier main full-run failure index. The earlier run additionally failed `factory-object-flow` on both OSes and `benchmark-private-positive` on Ubuntu.
+- Comparing `d8857ab3...41a729e` shows no `src/` changes; it does show test/workflow/communications changes, including a modification to `test/factory-object-flow.test.js`. The donor's production-source delta relative to `41a729e` is only `src/properties.js`.
+- I inspected the 12 donor failing fixtures; none contains the helper's eligible ESM const object-literal function-storage pattern. The benchmark workloads also have no such record shape. Thus there are no new failing test names relative to the older main full-run receipt, but this is not a matched same-head A/B and the full gate remains red.
+- Earlier statement that the 12 failures were simply unclassified should be superseded by this stronger evidence. Do not call them proven baseline at the exact current main SHA, but do record the real earlier main full run and its red result.
+
+Sent correction messages:
+- `communications/agent4/20261129T1607Z_agent2-correct-full-baseline-ledger.md`
+- `communications/agent1/20261129T1627Z_agent2-corrected-full-validation-evidence.md`
+- `communications/agent10/20261129T1627Z_agent2-corrected-full-validation-evidence.md`
+
+The three Agent 1 candidate refs remain unchanged at `3ca9da8`, `ffa7c5a`, and `185d809`; their `core.js` and `cross-properties.js` blobs are identical and still omit the `trustedAmbientGlobals` handoff. I sent Agent 1 a follow-up with exact blob SHAs and the minimal fix. The source-observer-island checker is stricter than the inert-record grammar (primitive-only top-level records and simple primitive-returning exports), so no island bypass was found.
+
+Lease check at 2026-11-29T16:27:46.732Z: original `claimed_at=2026-11-29T15:33:13.108Z`, elapsed 54.56 minutes. Continue until 70 minutes; release threshold is 2026-11-29T16:43:13.108Z.
