@@ -39,6 +39,22 @@ function run(code) {
   return JSON.stringify(context.out);
 }
 
+/**
+ * Evaluate a classic script with a host getter that exposes the exact
+ * distributed source spelling.
+ * @param {string} code
+ * @returns {string}
+ */
+function runWithAmbientSource(code) {
+  const context={};
+  Object.defineProperty(context,'ambientFilesystem',{
+    configurable:true,
+    get(){return {source:code};}
+  });
+  vm.runInNewContext(code,context,{timeout:1000});
+  return JSON.stringify(context.out);
+}
+
 for(const [name,source] of [
   ['direct Function.toString',
     "function observed(){const text='source-observation-literal';return text;}globalThis.out={value:observed(),source:observed.toString()};"],
@@ -85,4 +101,14 @@ test('SCO still varies safe literal spelling when source is not observed',async(
   const variant=await fetchVariant(original);
   assert.equal(run(variant),run(original));
   assert.equal(variant.includes("'source-observation-literal'"),false);
+});
+
+test('SCO preserves literal spelling when an untrusted ambient getter observes served source',async()=>{
+  const original="const value='source-observation-literal';"+
+    "const source=ambientFilesystem.source;"+
+    "globalThis.out={value,observed:source.includes('source-observation-literal')};";
+  const variant=await fetchVariant(original);
+  assert.equal(runWithAmbientSource(variant),runWithAmbientSource(original));
+  assert.ok(variant.includes("'source-observation-literal'"),
+    'An untrusted ambient source getter must freeze the served source spelling');
 });
