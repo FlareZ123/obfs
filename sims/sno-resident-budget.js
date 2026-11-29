@@ -265,9 +265,19 @@ async function run(rounds=13,compact=false){
 if(require.main===module){
   const rounds=process.argv[2]===undefined?13:Number(process.argv[2]);
   const compact=process.argv.includes('--compact');
-  run(rounds,compact).then(result=>{
+  run(rounds,compact).then(async result=>{
+    const evidence={
+      ...result,
+      revision:process.env.GITHUB_SHA??null,
+      workflowRunId:process.env.GITHUB_RUN_ID??null,
+      workflowRunAttempt:process.env.GITHUB_RUN_ATTEMPT??null
+    };
+    const outputFile=compact?
+      process.env.OBFS_SNO_COMPACT_RESIDENT_AUDIT_FILE:
+      process.env.OBFS_SNO_RESIDENT_AUDIT_FILE;
+    if(outputFile)await fs.writeFile(outputFile,JSON.stringify(evidence,null,2)+'\n');
     process.stdout.write((compact?'SNO_COMPACT_RESIDENT_BUDGET ':'SNO_RESIDENT_BUDGET ')+
-      JSON.stringify(result)+'\n');
+      JSON.stringify(evidence)+'\n');
   }).catch(error=>{console.error(error);process.exitCode=1;});
 }
 
