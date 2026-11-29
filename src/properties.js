@@ -359,18 +359,7 @@ function collectOwnedConstantKeys(ast,rootName,bindings,scopes) {
   return keys;
 }
 
-/**
- * Certify function values stored only in a fresh, unexported ESM record whose
- * every later use is a standalone write to an own data slot or null-prototype
- * slot. The function-value use is separately checked against its own lexical
- * binding scope before it can count as private.
- * @param {AstNode} ast
- * @param {Map<string,number>} bindings
- * @param {Map<string,AstNode>} scopes
- * @param {WeakMap<AstNode,AstNode>} parents
- * @param {Map<string,{node:AstNode,parent:AstNode|null,key:string|null,ancestors:AstNode[],order:number}[]>} identifierUses
- * @returns {Set<AstNode>}
- */
+/** @type {WeakMap<AstNode,Set<AstNode>>} */
 const privateRecordFunctionStorageCache=new WeakMap();
 
 /**
@@ -413,6 +402,7 @@ function collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,i
     if(init?.type!=='ObjectExpression'||init.properties.length===0)continue;
     let nullPrototype=false;
     let valid=true;
+    /** @type {Set<string>} */
     const ownDataKeys=new Set();
     /** @type {Set<AstNode>} */
     const initializerValues=new Set();
