@@ -4079,33 +4079,21 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       if(scope)registerLocalFunction(node.id.name,scope,node);
     }
     if((node.type==='FunctionExpression'||node.type==='ArrowFunctionExpression')&&
-       parent?.type==='VariableDeclarator'&&parent.id.type==='Identifier') {
+       parent?.type==='VariableDeclarator'&&parent.id.type==='Identifier'&&
+       parent.kind==='const') {
       const scope=lexical.resolveBinding(parent.id.name,ancestors);
       if(scope)registerLocalFunction(parent.id.name,scope,node);
-    }
-    if((node.type==='FunctionExpression'||node.type==='ArrowFunctionExpression')&&
-       parent?.type==='AssignmentExpression'&&parent.left.type==='Identifier') {
-      const scope=lexical.resolveBinding(parent.left.name,ancestors);
-      if(scope)registerLocalFunction(parent.left.name,scope,node);
     }
   });
   /** @type {Array<{name:string,scope:AstNode,sourceName:string,sourceScope:AstNode}>} */
   const functionAliasRecords=[];
   walk(ast,(node,parent,key,ancestors)=>{
-    if(node.type==='VariableDeclarator'&&node.id.type==='Identifier'&&
-       node.init?.type==='Identifier') {
+    if(node.type==='VariableDeclarator'&&parent?.kind==='const'&&
+       node.id.type==='Identifier'&&node.init?.type==='Identifier') {
       const scope=lexical.declarationScope(parent?.kind??'const',ancestors);
       const sourceScope=lexical.resolveBinding(node.init.name,[...ancestors,node]);
       if(scope&&sourceScope)functionAliasRecords.push({
         name:node.id.name,scope,sourceName:node.init.name,sourceScope
-      });
-    }
-    if(node.type==='AssignmentExpression'&&node.operator==='='&&
-       node.left.type==='Identifier'&&node.right.type==='Identifier') {
-      const scope=lexical.resolveBinding(node.left.name,[...ancestors,node]);
-      const sourceScope=lexical.resolveBinding(node.right.name,[...ancestors,node]);
-      if(scope&&sourceScope)functionAliasRecords.push({
-        name:node.left.name,scope,sourceName:node.right.name,sourceScope
       });
     }
   });
