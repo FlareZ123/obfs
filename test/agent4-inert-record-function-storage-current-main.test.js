@@ -340,6 +340,35 @@ const variants=[
     shouldRename:false,
     answer:17
   }
+  ,
+  {
+    name:'multiple-own-data-slots-store-the-same-private-function',
+    source:[
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'const record={title:0,caption:0};',
+      'record.title=hidden;',
+      'record.caption=hidden;',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:false,
+    shouldRename:true,
+    answer:17
+  },
+  {
+    name:'direct-function-source-read-still-vetoes-private-record-storage',
+    source:[
+      'const record={__proto__:null};',
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'record.title=hidden;',
+      'globalThis.observedSource=hidden.toString();',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:true,
+    shouldRename:false,
+    answer:17
+  }
 ];
 const runner=[
   'Object.defineProperty(Object.prototype,"title",{',
