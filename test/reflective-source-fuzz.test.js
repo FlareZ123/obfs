@@ -108,7 +108,8 @@ test('finite reflective function-source differential across three deployment mod
       assert.equal(native.source,declaration,observer.name+' native source');
       for(let i=0;i<3;i++) {
         const result=obfuscateFiles([{path:'entry.js',sourceType:'script',code:original}],{
-          mode,seed:'reflect-source-'+mode+'-'+observer.name+'-'+i,strings:true
+          mode,seed:'reflect-source-'+mode+'-'+observer.name+'-'+i,strings:true,
+          trustedAmbientGlobals:['out','count']
         });
         const emitted=execute(/** @type {string} */(result.files[0].code));
         assert.deepEqual(JSON.parse(JSON.stringify(emitted)),JSON.parse(JSON.stringify(native)),
@@ -129,7 +130,8 @@ for(const [name,read] of /** @type {[string,string][]} */ ([
       "globalThis.out={value:text,source:'benign'};globalThis.count=value;";
     const native=execute(source);
     const transformed=obfuscateFiles([{path:'entry.js',sourceType:'script',code:source}],{
-      mode:'coo',seed:'benign-reflect-'+name,properties:true,identifiers:true,strings:true
+      mode:'coo',seed:'benign-reflect-'+name,properties:true,identifiers:true,strings:true,
+      trustedAmbientGlobals:['out','count']
     });
     const output=/** @type {string} */(transformed.files[0].code);
     assert.deepEqual(JSON.parse(JSON.stringify(execute(output))),JSON.parse(JSON.stringify(native)));

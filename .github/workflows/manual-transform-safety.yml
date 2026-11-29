@@ -31,6 +31,8 @@ jobs:
         run: node sims/property-hotpath-closedworld.js --pure-expressions
       - name: Verify string decoder preserves V8 source-spelled failure operands
         run: node --test test/source-spelled-operand-errors.test.js
+      - name: Fail closed on unknown ambient source capabilities
+        run: node --test test/ambient-source-capability-observer.test.js test/cross-file-identity-return.test.js test/cross-file-source-byte-reader.test.js
       - name: Native statement-flow compaction differential and seedless attacker
         run: node --test test/statement-flow.test.js test/statement-flow-compact.test.js test/statement-flow-compact-fuzz.test.js
       - name: Native, flattened and compact CFG runtime comparison

@@ -12,9 +12,48 @@ const {atomicWrite}=require('../src/atomic');
 
 const js={path:'entry.mjs',sourceType:'module',code:'export const answer=23;'};
 
+// These globals are test outputs/configuration, not source readers. Keeping
+// the trust explicit lets the source-observer gate focus on the SRI behavior
+// this file is exercising.
+const trustedTestAmbientGlobals=[
+  'sriOutput','hostGuardPin','svgBaseIntegrity','dynamicSRI','dynamicSRISetter',
+  'dynamicReadOnlyIntegrity','dynamicSCO','documentWriteSRI','aliasDocumentWriteSRI',
+  'computedScriptSRI','optionalAttr','fragmentFilenameSRI','percentFilenameSRI',
+  'xhtmlFragmentSRI','crossFileScriptSRI','sriProperty','multiAlgoSRI',
+  'integrityKey','fragmentedDocumentWriteSRI'
+];
+
+/**
+ * @param {Parameters<typeof obfuscateFiles>[0]} files
+ * @param {NonNullable<Parameters<typeof obfuscateFiles>[1]>} options
+ * @returns {ReturnType<typeof obfuscateFiles>}
+ */
+function obfuscateWithTrustedTestGlobals(files,options) {
+  return obfuscateFiles(files,{
+    ...options,
+    trustedAmbientGlobals:[...new Set([
+      ...(options.trustedAmbientGlobals??[]),...trustedTestAmbientGlobals
+    ])]
+  });
+}
+
+/**
+ * @param {Parameters<typeof createScoHandler>[0]} files
+ * @param {NonNullable<Parameters<typeof createScoHandler>[1]>} [options]
+ * @returns {ReturnType<typeof createScoHandler>}
+ */
+function createScoWithTrustedTestGlobals(files,options={}) {
+  return createScoHandler(files,{
+    ...options,
+    trustedAmbientGlobals:[...new Set([
+      ...(options.trustedAmbientGlobals??[]),...trustedTestAmbientGlobals
+    ])]
+  });
+}
+
 /** @param {string} html @param {'coo'|'sco'|'sno'} mode */
 function compile(html,mode) {
-  return obfuscateFiles([
+  return obfuscateWithTrustedTestGlobals([
     js,{path:'index.html',sourceType:'asset',code:Buffer.from(html)}
   ],{mode,seed:'inline-source-audit',strings:false,identifiers:false,properties:false});
 }
@@ -48,7 +87,7 @@ test('HTML5 parser detects inline source across browser execution contexts',()=>
     for(const mode of ['coo','sco','sno']) {
       assert.throws(()=>compile(html,mode),/HTML asset contains/,name+' '+mode);
     }
-    assert.throws(()=>createScoHandler([
+    assert.throws(()=>createScoWithTrustedTestGlobals([
       {path:'index.html',sourceType:'asset',code:html}
     ]),/HTML asset contains/,name+' SCO publication');
   }
@@ -70,7 +109,7 @@ test('HTML inline style elements refuse source-map comments with original source
     for(const mode of /** @type {const} */ (['coo','sco','sno'])) {
       assert.throws(()=>compile(html,mode),/HTML asset contains inline CSS source-map directive/,mode);
     }
-    assert.throws(()=>createScoHandler([
+    assert.throws(()=>createScoWithTrustedTestGlobals([
       {path:'index.html',sourceType:'asset',code:html}
     ]),/HTML asset contains inline CSS source-map directive/);
   }
@@ -102,7 +141,7 @@ test('external script and module URLs remain publishable without modifying HTML 
     assert.ok(Buffer.isBuffer(asset.code));
     assert.equal(asset.code.toString('utf8'),html);
   }
-  assert.equal(typeof createScoHandler([
+  assert.equal(typeof createScoWithTrustedTestGlobals([
     {path:'index.html',sourceType:'asset',code:Buffer.from(html)}
   ]),'function');
 });
@@ -151,17 +190,17 @@ test('HTML source audit refuses UTF-16 BOM, NUL padding and malformed UTF-8',()=
   ];
   for(const bytes of encoded) {
     for(const mode of ['coo','sco','sno']) {
-      assert.throws(()=>obfuscateFiles([
+      assert.throws(()=>obfuscateWithTrustedTestGlobals([
         js,{path:'hidden.html',sourceType:'asset',code:bytes}
       ],{mode}),/HTML asset (?:is not valid UTF-8|contains NUL)/,mode);
     }
-    assert.throws(()=>createScoHandler([
+    assert.throws(()=>createScoWithTrustedTestGlobals([
       {path:'hidden.html',sourceType:'asset',code:bytes}
     ]),/HTML asset (?:is not valid UTF-8|contains NUL)/);
   }
   const utf8Bom=Buffer.concat([Buffer.from([0xef,0xbb,0xbf]),Buffer.from('<p>safe</p>')]);
   for(const mode of ['coo','sco','sno']) {
-    const result=obfuscateFiles([
+    const result=obfuscateWithTrustedTestGlobals([
       js,{path:'safe.html',sourceType:'asset',code:utf8Bom}
     ],{mode});
     const asset=result.files.find(file=>file.path==='safe.html');
@@ -195,7 +234,7 @@ test('declared HTML script SRI refuses byte-mutating JavaScript output',()=>{
         {path:htmlPath,sourceType:/** @type {const} */ ('asset'),
           code:Buffer.from('<!doctype html><html><head>'+(baseTag??'')+tag+'</head></html>')}
       ];
-      const compiled=obfuscateFiles(files,{mode,closedWorld:true,
+      const compiled=obfuscateWithTrustedTestGlobals(files,{mode,closedWorld:true,
         seed:'html-sri/'+label+'/'+mode,strings:true,identifiers:false,properties:false});
       assert.equal(compiled.files[0].code,source,label+' '+mode+
         ': integrity metadata pins the exact original JavaScript response');
@@ -212,7 +251,7 @@ test('SRI in unrelated external script does not disable eligible local obfuscati
       code:Buffer.from('<script src="https://cdn.example.test/unrelated.js" '+
         'integrity="sha256-'+'a'.repeat(43)+'=" crossorigin="anonymous"></script>')}
   ];
-  const compiled=obfuscateFiles(files,{
+  const compiled=obfuscateWithTrustedTestGlobals(files,{
     mode:'coo',seed:'remote-sri-positive',strings:true,identifiers:false,properties:false
   });
   assert.notEqual(compiled.files[0].code,source);
@@ -222,7 +261,7 @@ test('SRI in unrelated external script does not disable eligible local obfuscati
 test('SCO public handler preserves SRI-pinned script response bytes',async()=>{
   const source='globalThis.sriOutput="an unchanged source-boundary canary string";';
   const hash=require('node:crypto').createHash('sha256').update(source).digest('base64');
-  const handler=createScoHandler([
+  const handler=createScoWithTrustedTestGlobals([
     {path:'client.js',sourceType:'script',code:source},
     {path:'index.html',sourceType:'asset',code:Buffer.from(
       '<script src="./client.js" integrity="sha256-'+hash+'"></script>')}
@@ -254,7 +293,7 @@ test('SCO closed-world cross-file property pass preserves an SRI-pinned ESM entr
     {path:'state.mjs',sourceType:/** @type {const} */('module'),code:source},
     {path:'entry.mjs',sourceType:/** @type {const} */('module'),code:entry}
   ];
-  const control=obfuscateFiles(files,{
+  const control=obfuscateWithTrustedTestGlobals(files,{
     mode:'coo',closedWorld:true,seed:'sri-crossfile-positive',
     strings:false,identifiers:false,properties:true
   });
@@ -266,7 +305,7 @@ test('SCO closed-world cross-file property pass preserves an SRI-pinned ESM entr
   const pinned={path:'index.html',sourceType:/** @type {const} */('asset'),
     code:Buffer.from('<script type="module" src="./entry.mjs" '+
       'integrity="sha256-'+integrity+'"></script>')};
-  const handler=createScoHandler([...files,pinned],{closedWorld:true});
+  const handler=createScoWithTrustedTestGlobals([...files,pinned],{closedWorld:true});
   const server=require('node:http').createServer(handler);
   await new Promise((resolve,reject)=>{
     server.once('error',reject);
@@ -294,11 +333,11 @@ test('SRI source commitment rejects a byte-changing host guard in both publisher
     {path:'index.html',sourceType:/** @type {const} */('asset'),code:Buffer.from(
       '<script src="./client.js" integrity="sha256-'+integrity+'"></script>')}
   ];
-  assert.throws(()=>obfuscateFiles(sources,{
+  assert.throws(()=>obfuscateWithTrustedTestGlobals(sources,{
     mode:'coo',seed:'sri-host-guard-refusal',allowedHosts:['allowed.example'],
     strings:false,identifiers:false,properties:false
   }),/Host locking cannot preserve observable source bytes/u);
-  assert.throws(()=>createScoHandler(sources,{
+  assert.throws(()=>createScoWithTrustedTestGlobals(sources,{
     allowedHosts:['allowed.example']
   }),/Host locking cannot preserve observable source bytes/u);
 });
@@ -310,7 +349,7 @@ test('ordinary local script without SRI retains explicit string obfuscation',()=
     {path:'index.html',sourceType:/** @type {const} */('asset'),code:Buffer.from(
       '<script src="./client.js"></script>')}
   ];
-  const compiled=obfuscateFiles(files,{
+  const compiled=obfuscateWithTrustedTestGlobals(files,{
     mode:'coo',seed:'no-integrity-positive',strings:true,
     properties:false,identifiers:false
   });
@@ -325,7 +364,7 @@ test('SCO route-prefix-qualified SRI paths preserve the exact served script',asy
     '/obfs%25/','/obfs%5C/','/obfs%2F/']) {
     const html='<script src="'+prefix+'client.js" '+
       'integrity="sha256-'+integrity+'"></script>';
-    const handler=createScoHandler([
+    const handler=createScoWithTrustedTestGlobals([
       {path:'client.js',sourceType:'script',code:source},
       {path:'index.html',sourceType:'asset',code:Buffer.from(html)}
     ],{routePrefix:prefix});
@@ -353,7 +392,7 @@ test('inert template base cannot redirect a later live script SRI target',()=>{
   const html='<html><head><template><base href="/unrelated/"></template>'+
     '<script src="./client.js" integrity="sha256-'+integrity+'"></script></head></html>';
   for(const mode of /** @type {const} */(['coo','sco','sno'])){
-    const output=obfuscateFiles([
+    const output=obfuscateWithTrustedTestGlobals([
       {path:'client.js',sourceType:'script',code:source},
       {path:'index.html',sourceType:'asset',code:Buffer.from(html)}
     ],{mode,seed:'template-base-opaque/'+mode,
@@ -370,7 +409,7 @@ test('a base element later than an SRI script cannot invalidate its original URL
     'integrity="sha256-'+integrity+'"></script>'+
     '<base href="/unrelated/"></head></html>';
   for(const mode of /** @type {const} */(['coo','sco','sno'])){
-    const output=obfuscateFiles([
+    const output=obfuscateWithTrustedTestGlobals([
       {path:'client.js',sourceType:'script',code:source},
       {path:'index.html',sourceType:'asset',code:Buffer.from(html)}
     ],{mode,seed:'late-base-original-url/'+mode,
@@ -393,13 +432,13 @@ test('foreign SVG base cannot hide a later HTML base from SRI source-byte protec
   for(const mode of /** @type {const} */ (['coo','sco','sno'])){
     const options={mode,seed:'svg-foreign-base/'+mode,
       strings:true,identifiers:false,properties:false};
-    const control=obfuscateFiles([
+    const control=obfuscateWithTrustedTestGlobals([
       files[0],
       {...files[1],code:Buffer.from(prefix+'></script></body></html>')}
     ],options);
     assert.notEqual(control.files[0].code,source,mode+
       ': positive control must confirm the chosen code actually transforms');
-    const protectedFiles=obfuscateFiles(files,options);
+    const protectedFiles=obfuscateWithTrustedTestGlobals(files,options);
     assert.equal(protectedFiles.files[0].code,source,mode+
       ': SVG <base> is not an HTMLBaseElement, so the live HTML base pins the script');
   }
@@ -420,12 +459,12 @@ test('a script dynamically inserted with integrity must retain the pinned siblin
     const sourceFile={path:'client.js',sourceType:/** @type {const} */('script'),code:source};
     const asset={path:'index.html',sourceType:/** @type {const} */('asset'),code:Buffer.from(html)};
     const bootstrap={path:'bootstrap.js',sourceType:/** @type {const} */('script'),code:originalLoader};
-    const control=obfuscateFiles([
+    const control=obfuscateWithTrustedTestGlobals([
       sourceFile,{...bootstrap,code:unpinnedLoader},asset
     ],opts);
     assert.notEqual(control.files[0].code,source,
       'No-integrity dynamic loader must admit actual client rewriting in '+mode);
-    const result=obfuscateFiles([sourceFile,bootstrap,asset],opts);
+    const result=obfuscateWithTrustedTestGlobals([sourceFile,bootstrap,asset],opts);
     assert.equal(result.files[0].code,source,
       'DOM HTMLScriptElement.integrity pins original distributed script bytes in '+mode);
   }
@@ -453,13 +492,13 @@ test('dynamic SRI setter aliases and attribute writers are observed without pena
     for(const [name,setter] of variants){
       const bootstrap={path:'bootstrap.js',sourceType:/** @type {const} */('script'),
         code:prefix+setter+'document.head.append(script);'};
-      const result=obfuscateFiles([client,bootstrap,html],options);
+      const result=obfuscateWithTrustedTestGlobals([client,bootstrap,html],options);
       assert.equal(result.files[0].code,source,
         name+' must recognize a dynamic integrity commitment in '+mode);
     }
     const dataRead='const data={integrity:17};'+
       'globalThis.dynamicReadOnlyIntegrity=data.integrity;';
-    const output=obfuscateFiles([
+    const output=obfuscateWithTrustedTestGlobals([
       client,{path:'bootstrap.js',sourceType:'script',code:dataRead},html
     ],options);
     assert.notEqual(output.files[0].code,source,
@@ -477,10 +516,10 @@ test('SCO handler honors SRI dynamically assigned by another published script',a
   const script={path:'client.js',sourceType:/** @type {const} */('script'),code:source};
   const html={path:'index.html',sourceType:/** @type {const} */('asset'),
     code:Buffer.from('<script src="./bootstrap.js"></script>')};
-  const observed=createScoHandler([
+  const observed=createScoWithTrustedTestGlobals([
     script,{path:'bootstrap.js',sourceType:'script',code:bootstrap},html
   ],{routePrefix:'/obfs/'});
-  const unobserved=createScoHandler([
+  const unobserved=createScoWithTrustedTestGlobals([
     script,{path:'bootstrap.js',sourceType:'script',code:control},html
   ],{routePrefix:'/obfs/'});
   for(const [label,handler] of /** @type {const} */([
@@ -521,12 +560,12 @@ test('document.write-inserted integrity attribute pins original sibling script b
   for(const mode of /** @type {const} */(['coo','sco','sno'])){
     const options={mode,seed:'document-write-sri/'+mode,strings:true,
       identifiers:false,properties:false};
-    const control=obfuscateFiles([
+    const control=obfuscateWithTrustedTestGlobals([
       client,{path:'bootstrap.js',sourceType:'script',code:plain},html
     ],options);
     assert.notEqual(control.files[0].code,source,
       'No-integrity document.write control must transform in '+mode);
-    const pinnedFiles=obfuscateFiles([
+    const pinnedFiles=obfuscateWithTrustedTestGlobals([
       client,{path:'bootstrap.js',sourceType:'script',code:pinned},html
     ],options);
     assert.equal(pinnedFiles.files[0].code,source,
@@ -555,13 +594,13 @@ test('document-write SRI guard follows proven document aliases and opaque markup
     const options={mode,seed:'document-alias/'+mode,strings:true,
       properties:false,identifiers:false};
     for(const [name,code] of cases){
-      const result=obfuscateFiles([
+      const result=obfuscateWithTrustedTestGlobals([
         file,{path:'bootstrap.js',sourceType:'script',code},html
       ],options);
       assert.equal(result.files[0].code,source,
         name+' must preserve possible parser-written SRI in '+mode);
     }
-    const safe=obfuscateFiles([
+    const safe=obfuscateWithTrustedTestGlobals([
       file,{path:'bootstrap.js',sourceType:'script',
         code:'const doc=document;doc.write("<p>an ordinary literal</p>");'},html
     ],options);
@@ -588,14 +627,14 @@ test('unknown computed DOM script integrity keys conservatively pin sibling sour
   for(const mode of /** @type {const} */(['coo','sno','sco'])){
     const options={mode,seed:'computed-script-integrity/'+mode,
       strings:true,identifiers:false,properties:false};
-    const control=obfuscateFiles([
+    const control=obfuscateWithTrustedTestGlobals([
       client,{path:'bootstrap.js',sourceType:'script',
         code:prefix+'document.head.append(script);'},html
     ],options);
     assert.notEqual(control.files[0].code,source,
       'No-SRI computed-key control must transform in '+mode);
     for(const [name,setter] of cases){
-      const result=obfuscateFiles([
+      const result=obfuscateWithTrustedTestGlobals([
         client,{path:'bootstrap.js',sourceType:'script',
           code:prefix+setter+'document.head.append(script);'},html
       ],options);
@@ -616,13 +655,13 @@ test('fragment marker in HTML filename must not hide a pinned relative JavaScrip
   for(const mode of /** @type {const} */(['coo','sco','sno'])){
     const options={mode,seed:'fragment-filename-sri/'+mode,
       strings:true,properties:false,identifiers:false};
-    const unpinned=obfuscateFiles([
+    const unpinned=obfuscateWithTrustedTestGlobals([
       assets[0],
       {...assets[1],code:Buffer.from('<html><body><script src="../client.js"></script></body></html>')}
     ],options);
     assert.notEqual(unpinned.files[0].code,source,
       'No-SRI positive control should actually obfuscate in '+mode);
-    const pinned=obfuscateFiles(assets,options);
+    const pinned=obfuscateWithTrustedTestGlobals(assets,options);
     assert.equal(pinned.files[0].code,source,
       'A fragment marker in the path is a filename byte, not a URL fragment in '+mode);
   }
@@ -640,13 +679,13 @@ test('literal percent in a declared HTML filename must be URL-escaped before SRI
   for(const mode of /** @type {const} */(['coo','sno','sco'])){
     const options={mode,seed:'percent-filename/'+mode,
       strings:true,identifiers:false,properties:false};
-    const control=obfuscateFiles([
+    const control=obfuscateWithTrustedTestGlobals([
       inputs[0],
       {...inputs[1],code:Buffer.from('<script src="./client.js"></script>')}
     ],options);
     assert.notEqual(control.files[0].code,source,
       'Positive no-SRI control must transform in '+mode);
-    const result=obfuscateFiles(inputs,options);
+    const result=obfuscateWithTrustedTestGlobals(inputs,options);
     assert.equal(result.files[0].code,source,
       'A literal %23 filename segment is not a URL-encoded # in '+mode);
   }
@@ -665,13 +704,13 @@ test('XHTML SRI resolution must encode a fragment marker inside its source filen
   for(const mode of /** @type {const} */(['coo','sno','sco'])){
     const options={mode,seed:'xhtml-fragment-filename/'+mode,
       strings:true,identifiers:false,properties:false};
-    const control=obfuscateFiles([
+    const control=obfuscateWithTrustedTestGlobals([
       inputs[0],
       {...inputs[1],code:Buffer.from('<h:html xmlns:h="http://www.w3.org/1999/xhtml"/>')}
     ],options);
     assert.notEqual(control.files[0].code,source,
       'XHTML no-SRI control must transform in '+mode);
-    const result=obfuscateFiles(inputs,options);
+    const result=obfuscateWithTrustedTestGlobals(inputs,options);
     assert.equal(result.files[0].code,source,
       'XHTML XML URL proof must use the fully encoded source filename in '+mode);
   }
@@ -696,12 +735,12 @@ test('an imported script factory returning a DOM script may produce SRI through 
   for(const mode of /** @type {const} */(['coo','sno','sco'])){
     const options={mode,seed:'interfile-script-integrity/'+mode,
       closedWorld:true,strings:true,identifiers:false,properties:false};
-    const plain=obfuscateFiles([
+    const plain=obfuscateWithTrustedTestGlobals([
       base[0],base[1],{...base[2],code:unpinned},base[3]
     ],options);
     assert.notEqual(plain.files[0].code,source,
       'Without SRI an imported DOM factory must retain client rewrite yield in '+mode);
-    const result=obfuscateFiles(base,options);
+    const result=obfuscateWithTrustedTestGlobals(base,options);
     assert.equal(result.files[0].code,source,
       'An imported script factory and opaque attribute name may pin bytes in '+mode);
   }
@@ -725,7 +764,7 @@ test('cross-file opaque integrity setters conservatively observe sha384 and sha5
     for(const mode of /** @type {const} */(['coo','sco','sno'])){
       const opts={mode,closedWorld:true,seed:'multialgo-sri/'+algorithm+'/'+mode,
         strings:true,identifiers:false,properties:false};
-      const pinned=obfuscateFiles(base,opts);
+      const pinned=obfuscateWithTrustedTestGlobals(base,opts);
       assert.equal(pinned.files[0].code,source,
         algorithm+' opaque imported factory Reflect.set pins original bytes in '+mode);
     }
@@ -751,20 +790,20 @@ test('document.write argument and statement fragments can jointly form a script 
   for(const mode of /** @type {const} */(['coo','sco','sno'])){
     const options={mode,seed:'fragmented-document-write-sri/'+mode,
       strings:true,identifiers:false,properties:false};
-    const control=obfuscateFiles([
+    const control=obfuscateWithTrustedTestGlobals([
       client,{path:'bootstrap.js',sourceType:'script',
         code:'document.write("<script src=\\"./client.js\\"></script>");'},html
     ],options);
     assert.notEqual(control.files[0].code,source,
       'A single unpinned parser-written script must keep rewrite yield in '+mode);
-    const unpinnedParts=obfuscateFiles([
+    const unpinnedParts=obfuscateWithTrustedTestGlobals([
       client,{path:'bootstrap.js',sourceType:'script',
         code:'document.write("<scr","ipt src=\\\"./client.js\\\"></script>");'},html
     ],options);
     assert.notEqual(unpinnedParts.files[0].code,source,
       'An argument-split script without SRI must remain transformable in '+mode);
     for(const [name,code] of cases){
-      const pinned=obfuscateFiles([
+      const pinned=obfuscateWithTrustedTestGlobals([
         client,{path:'bootstrap.js',sourceType:'script',code},html
       ],options);
       assert.equal(pinned.files[0].code,source,
