@@ -181,9 +181,13 @@ test('global-object and alias access to an ambient source getter veto property r
     ['descriptor getter','const descriptor=Object.getOwnPropertyDescriptor(globalThis,"ambientFilesystem");'+
       'const source=descriptor.get.call(globalThis).source;'],
     ['Proxy root','const root=new Proxy(globalThis,{});const source=root.ambientFilesystem.source;'],
+    ['revocable Proxy root','const root=Proxy.revocable(globalThis,{}).proxy;const source=root.ambientFilesystem.source;'],
     ['Object.create root','const root=Object.create(globalThis);const source=root.ambientFilesystem.source;'],
+    ['Object.setPrototypeOf root','const root={};Object.setPrototypeOf(root,globalThis);const source=root.ambientFilesystem.source;'],
+    ['Reflect.setPrototypeOf root','const root={};Reflect.setPrototypeOf(root,globalThis);const source=root.ambientFilesystem.source;'],
     ['object spread','const copy={...globalThis};const source=copy.ambientFilesystem.source;'],
     ['Object.assign','const copy=Object.assign({},globalThis);const source=copy.ambientFilesystem.source;'],
+    ['aliased Object.assign','const assign=Object.assign;const copy=assign({},globalThis);const source=copy.ambientFilesystem.source;'],
     ['caller-controlled this receiver','function read(){return this.ambientFilesystem.source;}'+
       'const source=read.call(globalThis);']
   ];
