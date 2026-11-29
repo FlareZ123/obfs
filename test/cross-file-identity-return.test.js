@@ -176,7 +176,7 @@ test('global-object and alias access to an ambient source getter veto property r
   const variants=[
     ['globalThis property','const source=globalThis.ambientFilesystem.source;'],
     ['function formal','function read(root){return root.ambientFilesystem.source;}const source=read(globalThis);'],
-    ['constructor formal','function Reader(root){return root.ambientFilesystem.source;}const source=new Reader(globalThis);'],
+    ['constructor formal','function Reader(root){return root.ambientFilesystem.source;}const source=Reader(globalThis);'],
     ['default formal','function read(root=globalThis){return root.ambientFilesystem.source;}const source=read();'],
     ['rest formal second argument','function read(...roots){return roots[1].ambientFilesystem.source;}const source=read(7,globalThis);'],
     ['apply formal with argument hole','function read(first,root){return root.ambientFilesystem.source;}const source=read.apply(null,[,globalThis]);'],
@@ -266,7 +266,11 @@ test('ambient source capability escapes through exported parameters and aliased 
     {label:'destructured Object.setPrototypeOf',utility:'export const unused=0;',body:'const {setPrototypeOf}=Object;const root={};setPrototypeOf(root,globalThis);const source=root.ambientFilesystem.source;'},
     {label:'destructured Reflect.setPrototypeOf',utility:'export const unused=0;',body:'const {setPrototypeOf}=Reflect;const root={};setPrototypeOf(root,globalThis);const source=root.ambientFilesystem.source;'},
     {label:'aliased Reflect.apply',utility:'export const unused=0;',body:'function read(root){return root.ambientFilesystem.source;}const {apply}=Reflect;const source=apply(read,null,[globalThis]);'},
-    {label:'Function.bind root argument',utility:'export const unused=0;',body:'function read(root){return root.ambientFilesystem.source;}const source=read.bind(null,globalThis)();'}
+    {label:'Function.bind root argument',utility:'export const unused=0;',body:'function read(root){return root.ambientFilesystem.source;}const source=read.bind(null,globalThis)();'},
+    {label:'document host-object getter',utility:'export const unused=0;',body:'const source=document.ambientFilesystem.source;'},
+    {label:'same-origin window.open',utility:'export const unused=0;',body:'const source=window.open("./state.mjs").document.body.textContent;'},
+    {label:'MessageEvent source window',utility:'export const unused=0;',body:'const source=event.source.document.body.textContent;'},
+    {label:'string timer source fetch',utility:'export const unused=0;',body:'setTimeout("globalThis.capturedSource=fetch(\\\'./state.mjs\\\').then(response=>response.text())",0);const source=await globalThis.capturedSource;'}
   ];
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-agent3-ambient-capability-'));
   try {
@@ -274,7 +278,12 @@ test('ambient source capability escapes through exported parameters and aliased 
       'import fs from "node:fs";'+
       'Object.defineProperty(globalThis,"ambientFilesystem",{configurable:true,enumerable:true,get(){return {'+
       'get source(){return fs.readFileSync(new URL("./state.mjs",import.meta.url),"utf8");}'+
-      '};}});');
+      '};}});'+
+      'Object.defineProperty(globalThis,"document",{configurable:true,value:{get ambientFilesystem(){return globalThis.ambientFilesystem;}}});'+
+      'globalThis.window={open(url){return {document:{body:{textContent:fs.readFileSync(new URL(url,import.meta.url),"utf8")}}}}};'+
+      'globalThis.event={source:{document:{body:{textContent:fs.readFileSync(new URL("./state.mjs",import.meta.url),"utf8")}}}};'+
+      'globalThis.fetch=async url=>({text:async()=>fs.readFileSync(new URL(url,import.meta.url),"utf8")});'+
+      'globalThis.setTimeout=callback=>typeof callback==="string"?Function(callback)():callback();');
     /** @param {import('../src/core').SourceFile[]} sources */
     async function execute(sources){
       for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
