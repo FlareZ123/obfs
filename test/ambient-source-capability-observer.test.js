@@ -149,6 +149,25 @@ test('all exact statement-flow compact-app modules remain outside source observa
   }
 });
 
+test('local function formals inherit global-root provenance from direct callers',()=>{
+  const sources=[
+    'function read(root){return root.ambientFilesystem.source;}read(globalThis);',
+    'const read=root=>root.ambientFilesystem.source;const alias=read;alias(globalThis);',
+    'function read(root){return root.ambientFilesystem.source;}function relay(value){read(value);}relay(globalThis);',
+    'function read(root){return root.ambientFilesystem.source;}read.call(null,globalThis);',
+    'function read(root){return root.ambientFilesystem.source;}read.apply(null,[globalThis]);',
+    'function read(root){return root.ambientFilesystem.source;}Reflect.apply(read,null,[globalThis]);'
+  ];
+  for(const source of sources)assert.equal(observes(source),true,source);
+  assert.equal(observes(
+    'function read(root){return root.ambientFilesystem.source;}read({ambientFilesystem:{source:"local"}});'
+  ),false);
+  assert.equal(observes(
+    'function read(root){return root.ambientFilesystem.source;}read(globalThis);',
+    'module',['ambientFilesystem']
+  ),false);
+});
+
 test('unknown global-object destructuring invokes an untrusted getter',()=>{
   for(const source of [
     'const {ambientFilesystem}=globalThis;ambientFilesystem.source;',
