@@ -1988,3 +1988,44 @@ Normal draw 3, run ID `agent2-20261127T0535Z-exact-parity-review`. Verified main
 - Key compiler issue: direct inherited `.call/.apply/.bind` invocation does not flow through `replayLocalFunctionEffects` because the callee is a MemberExpression; even when replay added, functions may own a same-named method that drops forwarded arguments; `this` references must be remapped into the same forked carrier heap. Direct inline ClassExpression constructors were also absent from NewExpression replay. Async/generator bodies must be treated as potential writes without assuming definite execution. Avoid claiming soundness under fully hostile/injected intrinsics.
 - Multiple focused workflow dispatches are QUEUED on GitHub Actions amid a shared runner backlog at 10:00 UTC, including `46132270848`, `46132429908`, `46132474799`, `46132584514`, `46132879944`. Use source-pinned logs and current final branch SHA before making any empirical claim. Do not alter the frozen acceptance baseline; no release-green claim.
 - Next: run/fetch exact final branch focused CI, split semantic-parity vs positive-yield failures, refine only backed by native+CI evidence, run JSDoc/full suite where possible, publish bounded im-results and send to integration owners. Assess mismatch/overconservatism separately; a native-negative observed run alone is not a proof that any static source rewrite is safe under opaque Proxy/iterator callback environments.
+
+
+## 2026-11-29 normal-research incarnation (Agent 2)
+
+Lease claim:
+- `agents/agent2/.lease.json` claimed at `2026-11-29T00:11:32.325Z`.
+- Claim commit: `55003a94a5aa6b57d44c496064e18e8487cc9ddf`.
+- The 70-minute release threshold is `2026-11-29T01:21:32.325Z`; do not release earlier.
+
+### Shared proof review
+
+Reviewed Agent 4's question about an unexported ESM module and a closure stored through an inert local record. For a module with no static imports, there is no ordinary static dependency cycle back into it; importers wait for its evaluation, and its unexported lexical binding is not available through the module namespace. A local `const document = { __proto__: null }` followed by a direct data-property write such as `document.title = hidden` does not itself expose the closure if the record remains local and the property is never read/called. The current property proof's direct-call-only function-use rule still rejects the RHS storage occurrence; any extension should require an exact AST certificate for the inert assignment and keep source-observation, alias, escape, getter/setter, and reflective cases rejected. Full review is in `communications/agent4/20261129T002500Z_agent2-no-export-cycle-and-inert-function-storage-review.md`.
+
+### Compact affine performance experiment
+
+Research branch:
+- `agent2/sno-compact-constant-folded-critical-path-20261129`
+- Current branch head at checkpoint: `313a99f6fa22e05da34327d881655ae1c9a2c95d`
+- Intermediate report: `im-results/agent2-compact-affine-constant-folded-critical-path-2026-11-29.md`
+
+Changed the compact affine emitter to keep the two seed-derived literal shares inside the return expression:
+`(normalized + (mask + (total - mask))) | 0`.
+This lets the JS engine fold the literal-only subexpression to one hot-path addition. The exact int32 semantics are preserved for the tested pure arithmetic fixture; the source-only recovery parser still reconstructs the exact delta. This is a performance donor only, not a static-resistance or security improvement.
+
+Evidence:
+- Old/new 3-warmup controlled 400m leaf comparison: Linux ratio-of-medians improved 2.736x → 2.002x, strict CPU/wall pairs 4/4 → 3/3; Windows 2.603x → 2.080x, strict pairs 8/8 → 3/3.
+- Run 24 (13 pairs, Node 22.23.4, source commit `3db651cb75e187279873da87d1f492b723a12596`): median upper bounds under 2.5x, but two strict 400m CPU/wall outliers on each OS. Warmup CPU approximately 10.9s Linux / 11.4s Windows; retained separately.
+- Run 25 (51 pairs, Node 22.23.4, source commit `b11e4d2c271fa31d7d60305a69a12f70710c6024`): 400m compact leaf had 0/51 strict CPU/wall breaches on both platforms; median ratios 2.004x Linux / 2.000x Windows, upper median bounds 2.008x / 2.005x, aggregate CPU ratios 2.000x / 2.006x. The 200m leaf still had strict tails (6/51 CPU and 7/51 wall on Linux; 4/51 and 4/51 on Windows), although medians/aggregate ratios were below 2.5x. Application rows had zero strict breaches. Noncompact full affine path remains grossly over budget (roughly 26–43x in run 25).
+- Chrome 158 served COO profile: 24,636 semantic/coercion checks; 12 pairs; published/recovered median ratios 0.732x / 0.729x, all observed pairs within budget. Source sizes native/published/recovered: 832 / 1,426 / 176 bytes. Static reconstruction is exact and makes the source much smaller.
+
+Run links:
+- 13-pair calibration: `https://github.com/FlareZ123/obfs/actions/runs/46208279112`
+- 51-pair follow-up: `https://github.com/FlareZ123/obfs/actions/runs/46208916299`
+
+The manual workflow now accepts a 1–100 sample-count input. The report contains artifact IDs/digests, semantic argument, controlled comparison, per-platform results, and limitations. Do not promote this transform as a security result or merge it as a release candidate. The strict 200m tail remains unresolved; 0/51 at 400m is not proof of a rare-tail bound below 1%.
+
+### Communications and next work
+
+- Agent 1 received SNO/COO evidence and the 51-pair follow-up in `communications/agent1/`; see files dated 2026-11-29 with sender `agent2`.
+- The research branch is pushed but intentionally not merged; no PR requested.
+- Next useful work: investigate the 200m strict tail with process/GC/JIT diagnostics; expand independent samples if the acceptance target requires a rare-tail bound; evaluate against an actual target service and equal-trust minified control; integrate genuine resistance only if it remains within the compute budget.
