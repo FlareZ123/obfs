@@ -60,7 +60,7 @@ const variants=[
     answer:17
   },
   {
-    name:'lexical-document-own-data-record-remains-conservative-on-main',
+    name:'local-document-own-data-record-is-private',
     source:[
       'const document={title:""};',
       'const payload={answer:7,addend:9};',
@@ -69,11 +69,11 @@ const variants=[
       'export function sample(){return hidden(1);}'
     ].join('\n'),
     observesSource:false,
-    shouldRename:false,
+    shouldRename:true,
     answer:17
   },
   {
-    name:'lexical-document-null-prototype-record-remains-conservative-on-main',
+    name:'local-document-null-prototype-record-is-private',
     source:[
       'const document={__proto__:null};',
       'const payload={answer:7,addend:9};',
@@ -82,7 +82,7 @@ const variants=[
       'export function sample(){return hidden(1);}'
     ].join('\n'),
     observesSource:false,
-    shouldRename:false,
+    shouldRename:true,
     answer:17
   },
   {
@@ -362,6 +362,21 @@ const variants=[
       'function hidden(input){return input+payload.answer+payload.addend;}',
       'record.title=hidden;',
       'globalThis.observedSource=hidden.toString();',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:true,
+    shouldRename:false,
+    answer:17
+  }
+  ,
+  {
+    name:'global-document-host-sink-still-vetoes-private-record-storage',
+    source:[
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'const record={__proto__:null,title:hidden};',
+      'globalThis.document={};',
+      'globalThis.document.title=hidden;',
       'export function sample(){return hidden(1);}'
     ].join('\n'),
     observesSource:true,
