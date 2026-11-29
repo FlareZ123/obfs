@@ -168,6 +168,20 @@ const variants=[
     answer:17
   },
   {
+    name:'function-alias-storage-is-not-proved',
+    source:[
+      'const record={__proto__:null};',
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'const alias=hidden;',
+      'record.title=alias;',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:false,
+    shouldRename:false,
+    answer:17
+  },
+  {
     name:'record-alias-is-not-private',
     source:[
       'const record={__proto__:null};',
