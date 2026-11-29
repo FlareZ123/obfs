@@ -767,9 +767,9 @@ test('external source observation permits a source-stable exported wrapper aroun
         mode,seed:'source-stable-private-reader-'+mode,
         closedWorld:true,strings:false,identifiers:false
       });
-      assert.equal(output.crossFile.properties,2,mode);
-      assert.equal(output.files.find(file=>file.path==='main.mjs')?.code,entry,mode);
       const stateFile=output.files.find(file=>file.path==='state.mjs');
+      assert.equal(stateFile?.metrics.properties,2,mode);
+      assert.equal(output.files.find(file=>file.path==='main.mjs')?.code,entry,mode);
       assert.ok(stateFile,mode);
       assert.doesNotMatch(String(stateFile.code),/secretField|otherField/u,mode);
       const emittedRoot=path.join(directory,mode);
