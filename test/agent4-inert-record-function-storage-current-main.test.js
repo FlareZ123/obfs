@@ -7,6 +7,8 @@ const {spawnSync}=require('node:child_process');
 const vm=require('node:vm');
 const {test}=require('node:test');
 const {obfuscateFiles}=require('../src');
+/** @type {('coo'|'sco'|'sno')[]} */
+const MODES=['coo','sco','sno'];
 
 /** @type {{name:string,source:string,sourceType?:'module'|'script',observesSource:boolean,shouldRename:boolean,answer:number}[]} */
 const variants=[
@@ -417,7 +419,7 @@ for(const item of variants){
     assert.equal(baseline.answer,item.answer);
     assert.equal(typeof baseline.source==='string',item.observesSource);
     const evidence=[];
-    for(const mode of ['coo','sco','sno']){
+    for(const mode of MODES){
       const output=obfuscateFiles([{
         path:'case.mjs',sourceType:item.sourceType??'module',code:item.source
       }],{
@@ -597,6 +599,7 @@ function executeImportedConsumerGraph(files,entryPath){
 }
 
 test('private inert record storage preserves a cross-file ESM consumer',()=>{
+  /** @type {Parameters<typeof obfuscateFiles>[0]} */
   const sources=[
     {
       path:'a.mjs',sourceType:'module',code:[
@@ -616,7 +619,7 @@ test('private inert record storage preserves a cross-file ESM consumer',()=>{
   const baseline=executeImportedConsumerGraph(
     sources.map(file=>({path:file.path,code:file.code})),'b.mjs');
   assert.deepEqual(baseline,{answer:17});
-  for(const mode of ['coo','sco','sno']){
+  for(const mode of MODES){
     const output=obfuscateFiles(sources,{
       mode,seed:'agent4-inert-record-cross-file-'+mode,
       closedWorld:true,identifiers:false,properties:true,strings:false
@@ -645,10 +648,10 @@ test('private inert record storage is admitted in a nested lexical block',()=>{
   ].join('\n');
   const baseline=execute(source);
   assert.equal(baseline.answer,17);
-  for(const mode of ['coo','sco','sno']){
-    const output=obfuscateFiles([{
-      path:'case.mjs',sourceType:'module',code:source
-    }],{
+  /** @type {Parameters<typeof obfuscateFiles>[0]} */
+  const sources=[{path:'case.mjs',sourceType:'module',code:source}];
+  for(const mode of MODES){
+    const output=obfuscateFiles(sources,{
       mode,seed:'agent4-inert-record-nested-block-'+mode,
       closedWorld:true,identifiers:false,properties:true,strings:false
     }).files[0];

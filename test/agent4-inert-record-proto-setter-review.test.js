@@ -6,6 +6,8 @@ const path=require('node:path');
 const {spawnSync}=require('node:child_process');
 const {test}=require('node:test');
 const {obfuscateFiles}=require('../src');
+/** @type {('coo'|'sco'|'sno')[]} */
+const MODES=['coo','sco','sno'];
 
 /** @type {{name:string,source:string,setup:string,shouldRename:boolean,sourceObserved:boolean}[]} */
 const variants=[
@@ -161,9 +163,9 @@ for(const item of variants){
     const baseline=execute(item.source,item.setup);
     assert.equal(baseline.answer,17);
     assert.equal(typeof baseline.source==='string',item.sourceObserved);
-    if(item.sourceObserved)assert.match(baseline.source,/payload\.answer/u);
+    if(item.sourceObserved)assert.match(baseline.source??'',/payload\.answer/u);
     const evidence=[];
-    for(const mode of ['coo','sco','sno']){
+    for(const mode of MODES){
       const output=obfuscateFiles([{
         path:'case.mjs',sourceType:'module',code:item.source
       }],{
