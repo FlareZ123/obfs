@@ -15,10 +15,11 @@ const {atomicWrite}=require('../src/atomic');
 /**
  * Fetch independent ESM files exactly as a browser would receive them.
  * @param {ModuleFile[]} source
+ * @param {Parameters<typeof createScoHandler>[1]} [options]
  * @returns {Promise<ModuleFile[]>}
  */
-async function receive(source) {
-  const server=http.createServer(createScoHandler(source,{closedWorld:true}));
+async function receive(source,options={}) {
+  const server=http.createServer(createScoHandler(source,{...options,closedWorld:true}));
   await new Promise((resolve,reject)=>{
     server.once('error',reject);
     server.listen(0,'127.0.0.1',resolve);
@@ -267,4 +268,45 @@ test('SCO named-exported toString key preserves cross-module function source',as
   const delivered=await receive(files);
   assert.equal(await execute(delivered),native);
   assert.equal(delivered.find(file=>file.path==='state.mjs')?.code,files[0].code);
+});
+
+
+test('SCO explicit trusted ambient property preserves unrelated private-field renaming',async()=>{
+  /** @type {ModuleFile[]} */
+  const files=[
+    {path:'state.mjs',sourceType:'module',code:
+      'const item={secretField:11};function privateCompute(){return item.secretField;}'+
+      'export function compute(){return privateCompute();}'},
+    {path:'entry.mjs',sourceType:'module',code:
+      'import {compute} from "./state.mjs";'+
+      'globalThis.UNRELATED_FIXTURE=7;'+
+      'console.log(compute()+globalThis.UNRELATED_FIXTURE);'}
+  ];
+  const native=await execute(files);
+  const delivered=await receive(files,{trustedAmbientGlobals:['UNRELATED_FIXTURE']});
+  assert.equal(await execute(delivered),native);
+  const state=delivered.find(file=>file.path==='state.mjs');
+  assert.ok(state);
+  assert.doesNotMatch(state.code,/secretField/u,
+    'An explicitly trusted ambient property must not suppress unrelated private-field renaming');
+});
+
+test('SCO untrusted custom global property conservatively preserves private source',async()=>{
+  /** @type {ModuleFile[]} */
+  const files=[
+    {path:'state.mjs',sourceType:'module',code:
+      'const item={secretField:11};function privateCompute(){return item.secretField;}'+
+      'export function compute(){return privateCompute();}'},
+    {path:'entry.mjs',sourceType:'module',code:
+      'import {compute} from "./state.mjs";'+
+      'globalThis.UNRELATED_FIXTURE=7;'+
+      'console.log(compute()+globalThis.UNRELATED_FIXTURE);'}
+  ];
+  const native=await execute(files);
+  const delivered=await receive(files);
+  assert.equal(await execute(delivered),native);
+  const state=delivered.find(file=>file.path==='state.mjs');
+  assert.ok(state);
+  assert.equal(state.code,files[0].code,
+    'An unreviewed host-global property must keep distributed source unchanged');
 });
