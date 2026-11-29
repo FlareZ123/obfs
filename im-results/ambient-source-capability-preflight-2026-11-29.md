@@ -1,0 +1,49 @@
+# Ambient source-capability preflight: lexical bindings and global roots
+
+**Status:** provisional engineering result; full cross-platform validation pending.
+
+## Problem
+
+A closed-world cross-file property proof can be invalidated when distributed code reads a host-provided source capability that is not represented in the input file graph. A preloader can install a getter such as ambientFilesystem.source that returns the current module bytes. Static analysis of the input modules cannot inspect that host implementation. If a property is renamed while the getter exposes original or transformed source text, the emitted program can observe spelling changes that the compiler's object-flow proof did not model.
+
+The direct-object regression is preserved in test/cross-file-identity-return.test.js: a Node preloader installs a getter that reads state.mjs; the program reads the source text and a cross-file property. The required safe result is zero cross-file property rewrites and identical host-visible output.
+
+## Implementation
+
+src/ast.js now builds a lexical binding resolver for program, block, function, catch, loop, switch, class, and static-block scopes. It collects declarations and destructuring bindings, parameters, imports, class/function names, and implicit arguments. A free identifier is therefore distinguished from a parameter or local binding instead of treating every identifier spelling as global.
+
+The distributed-source observer uses that resolution to fail closed on unbound nonstandard identifiers. It also treats unknown properties read from global-object roots as possible source capabilities. The current root analysis covers globalThis, window, self, global, top, parent, and opener, plus aliases established by simple assignments, member aliases, and object destructuring. Alias provenance is associated with the lexical binding scope so a nested parameter or local variable that shadows an alias does not inherit the outer alias's global-object status.
+
+Reflective reads are included for Reflect.get, Object.getOwnPropertyDescriptor, and related forms; global-object enumeration is covered for Object/Reflect key, value, and descriptor operations. globalThis.globalThis is recognized as another path to the global object. Re-export specifier names are treated as module grammar rather than runtime free references.
+
+src/core.js exposes the programmatic option trustedAmbientGlobals: string[]. This is an explicit caller trust declaration for exact ambient names/property names that have been reviewed as unable to inspect original source bytes. It is needed for ordinary custom host integrations such as the appTag and hostApi fixtures. It must not be used for filesystem bridges, loaders, source getters, or opaque host capabilities.
+
+## Reproduction and regression coverage
+
+- test/ambient-source-capability-observer.test.js covers unbound ambient identifiers, lexical shadows, nested aliases, global-object property reads, self-aliases, destructuring, reflection, enumeration, trusted names, and re-export grammar.
+- test/cross-file-identity-return.test.js runs emitted code against a preloader-backed source getter and checks that direct-object and global-object/alias/reflection access paths veto property rewriting.
+- test/cross-file-source-byte-reader.test.js retains positive controls for verified standard global properties and adds an unknown computed global capability veto.
+- Existing closed-record fixtures no longer read an untrusted custom HOST_OBSERVATION global in positive cases; tamper cases still exercise that bridge.
+- Statement-flow fixtures explicitly trust only their reviewed appTag and hostApi host values.
+
+The focused regression step is wired into .github/workflows/manual-transform-safety.yml.
+
+## Validation status
+
+Earlier workflow runs exposed:
+1. positive fixtures accidentally depending on untrusted custom host globals;
+2. a re-export specifier being mistaken for a free runtime identifier;
+3. JSDoc typing errors in the new binding-scope resolver;
+4. a browser statement-flow fixture using an unlisted window.hostApi value.
+
+The fixtures, re-export classification, type annotations, and explicit trust declarations have been corrected. A subsequent full manual safety run is queued/running; its result must be recorded before this candidate is treated as validated.
+
+## Limitations and next work
+
+This is a conservative preflight, not a sandbox or confidentiality proof. trustedAmbientGlobals can deliberately bypass the guard for the named property. The current analysis does not establish complete provenance through arbitrary Proxy wrappers, prototype mutation, every possible global-object enumeration idiom, external package imports, or arbitrary values supplied through function parameters. These paths should be investigated with focused differential tests before making stronger security claims.
+
+Next:
+1. obtain green Ubuntu and Windows results for the manual safety workflow, including strict JSDoc type checking;
+2. extend global-object provenance to prototype/proxy construction and Object.assign-style reads;
+3. test COO/SNO/SCO source-observation behavior independently;
+4. benchmark analyzer overhead and verify runtime behavior remains within the project's compute budget.
