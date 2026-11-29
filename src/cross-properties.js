@@ -2436,8 +2436,8 @@ let hasDynamicImport=false;
       if(node.type==='ImportExpression')hasDynamicImport=true;
       if(node.type==='WithStatement')graphHasDynamicScope=true;
       if(node.type==='Identifier'&&
-         (node.name==='eval'&&module.bindings.get('eval')===0||
-          node.name==='Function'&&module.bindings.get('Function')===0))
+         (node.name==='eval'&&!module.bindings.has('eval')||
+          node.name==='Function'&&!module.bindings.has('Function')))
         graphHasDynamicScope=true;
     });
     if(hasDynamicImport)break;
