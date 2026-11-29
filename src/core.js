@@ -9,7 +9,7 @@ const {symbolizeLocalProperties} = require('./symbol-properties');
 const {encodeStrings} = require('./strings');
 const {provenLocalReflectGetCaptures} = require('./decoder-safe-reads');
 const {createPathInventory,registerFilePath,safePath} = require('./portable-paths');
-const {renameCrossFileProperties,collectVerifiedImportedStrings,collectVerifiedImportedPrimitives,collectVerifiedImportedCloneAliases,collectVerifiedImportedUrlStaticAliases,collectImportedFunctionArrays} = require('./cross-properties');
+const {renameCrossFileProperties,observesCrossModuleDistributedSource,collectVerifiedImportedStrings,collectVerifiedImportedPrimitives,collectVerifiedImportedCloneAliases,collectVerifiedImportedUrlStaticAliases,collectImportedFunctionArrays} = require('./cross-properties');
 const {renameLocalIdentifiers} = require('./identifiers');
 const {virtualizeRegisterChains} = require('./register-vm');
 const {virtualizeExpressionGraphs} = require('./expression-vm');
@@ -2017,8 +2017,10 @@ function obfuscateFiles(files, options = {}) {
   // Declared HTML script/modulepreload SRI metadata also observes the exact
   // served JavaScript bytes. If the HTML asset is preserved, every emitted
   // integrity-pinned script must retain its source hash.
+  const crossModuleSourceObserver=prepared.length>1 &&
+    observesCrossModuleDistributedSource(prepared,trustedAmbientGlobals);
   const remoteSourceObserver=hasPinnedLocalJavaScriptIntegrity(prepared) ||
-    prepared.some(file=>
+    crossModuleSourceObserver || prepared.some(file=>
     file.sourceType!=='asset' && typeof file.code==='string' &&
     (observesDistributedSource(parse(file.code,file.sourceType),importedStringProof.get(file.path),trustedAmbientGlobals) ||
       prepared.length>1 && observesFunctionSource(parse(file.code,file.sourceType),

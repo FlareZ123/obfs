@@ -39,6 +39,49 @@ async function check(utility,main,renamed) {
   } finally {await fs.rm(dir,{recursive:true,force:true});}
 }
 
+
+/**
+ * @param {string} reader
+ * @param {string} main
+ * @param {number} renamed
+ * @param {boolean} [sourceGetter]
+ * @param {string[]} [trustedAmbientGlobals]
+ * @returns {Promise<void>}
+ */
+async function checkCrossModuleSource(reader,main,renamed,sourceGetter=false,
+  trustedAmbientGlobals=['secretField']) {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-cross-module-source-'));
+  /** @type {{path:string,sourceType:'module',code:string}[]} */
+  const files=[
+    {path:'state.mjs',sourceType:'module',code:'export const state={secretField:23};'},
+    {path:'reader.mjs',sourceType:'module',code:reader},
+    {path:'main.mjs',sourceType:'module',code:main}
+  ];
+  const host='import fs from "node:fs";globalThis.secretField=41;'+
+    (sourceGetter?
+      'Object.defineProperty(globalThis,"ambientFilesystem",{configurable:true,enumerable:true,'+
+      'value:{get source(){return fs.readFileSync(new URL("./state.mjs",import.meta.url),"utf8");}}});':'');
+  try {
+    await atomicWrite(path.join(dir,'host.mjs'),host);
+    /** @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
+    async function execute(sources) {
+      for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
+      const result=spawnSync(process.execPath,['--import','./host.mjs','./main.mjs'],{
+        cwd:dir,encoding:'utf8'
+      });
+      assert.equal(result.status,0,result.stderr);
+      return result.stdout;
+    }
+    const baseline=await execute(files);
+    const output=obfuscateFiles(files,{mode:'coo',seed:'cross-module-source-observer',
+      closedWorld:true,strings:false,identifiers:false,trustedAmbientGlobals});
+    assert.equal(output.crossFile.properties,renamed);
+    assert.equal(await execute(output.files),baseline);
+  } finally {
+    await fs.rm(dir,{recursive:true,force:true});
+  }
+}
+
 const identity='export function identity(x){return x;}';
 
 test('cross-module identity-return preserves an object alias and renames own field',async()=>{
@@ -242,4 +285,35 @@ test('global-object and alias access to an ambient source getter veto property r
   } finally {
     await fs.rm(dir,{recursive:true,force:true});
   }
+});
+
+
+test('cross-module exported function formal inherits caller global-root provenance',async()=>{
+  await checkCrossModuleSource(
+    'export function read(root){return root.ambientFilesystem.source;}',
+    'import {state} from "./state.mjs";import {read} from "./reader.mjs";'+
+      'const source=read(globalThis);'+
+      'console.log(JSON.stringify([source.includes("secretField"),state.secretField]));',
+    0,true
+  );
+});
+
+test('cross-module exported arrow and local const alias preserve source-observer refusal',async()=>{
+  await checkCrossModuleSource(
+    'export const read=root=>root.ambientFilesystem.source;',
+    'import {state} from "./state.mjs";import {read} from "./reader.mjs";'+
+      'const alias=read;const source=alias(globalThis);'+
+      'console.log(JSON.stringify([source.includes("secretField"),state.secretField]));',
+    0,true
+  );
+});
+
+test('cross-module formal analysis retains explicitly trusted ambient positive yield',async()=>{
+  await checkCrossModuleSource(
+    'export function read(root){return root.secretField;}',
+    'import {state} from "./state.mjs";import {read} from "./reader.mjs";'+
+      'const ambient=read(globalThis);'+
+      'console.log(JSON.stringify([ambient,state.secretField]));',
+    1,false,['secretField']
+  );
 });

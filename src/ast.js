@@ -3674,9 +3674,10 @@ function createLexicalBindingResolver(ast) {
  * @param {AstNode} ast
  * @param {Map<string,string>} [importedStrings] Proven immutable ESM imports.
  * @param {Set<string>} [trustedAmbientGlobals] Explicitly reviewed host globals/property names.
+ * @param {Map<AstNode,Set<number>>} [rootParameters] Cross-module parameters already proved to receive a global root.
  * @returns {boolean}
  */
-function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientGlobals=new Set()) {
+function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientGlobals=new Set(),rootParameters=new Map()) {
   const lexical=createLexicalBindingResolver(ast);
   /** @param {string} name @returns {boolean} */
   const isKnownAmbientName=name=>knownAmbientIdentifiers.has(name)||trustedAmbientGlobals.has(name);
@@ -4234,6 +4235,17 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
     const target=resolveLocalFunction(node.callee,ancestors);
     return target?{target,args:expandLiteralCallArguments(node.arguments)}:null;
   }
+  /** @type {boolean} */
+  let seededParameterFlow=false;
+  for(const [fn,indices] of rootParameters) {
+    for(const index of indices) {
+      const parameter=fn.params[index];
+      if(parameter) {
+        markAmbientParameterPattern(parameter,fn);
+        seededParameterFlow=true;
+      }
+    }
+  }
   let parameterFlowChanged;
   do {
     parameterFlowChanged=false;
@@ -4262,7 +4274,9 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
         }
       }
     });
-    if(parameterFlowChanged) {
+    if(parameterFlowChanged||seededParameterFlow) {
+      const seededThisPass=seededParameterFlow;
+      seededParameterFlow=false;
       /** @type {boolean} */
       let aliasesChanged=false;
       do {
@@ -4331,6 +4345,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
           }
         });
       }while(aliasesChanged);
+      if(seededThisPass)parameterFlowChanged=true;
     }
   }while(parameterFlowChanged);
 
