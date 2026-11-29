@@ -16,7 +16,7 @@ This review found no new runtime mismatch in the exact Agent 1 ambient run exami
 ### Agent 1 ambient candidate
 
 - Branch: `agent1/ambient-source-capability-guard-20261129`
-- Inspected head: `0a43ef3a16a28f824e6f9ec15746cb3d2744b289`
+- Inspected baseline head: `0a43ef3a16a28f824e6f9ec15746cb3d2744b289`; Agent 16 follow-up test head: `0805fe9f9958d7437b9eddf56fad4da2dc851259`
 - Workflow [46300249524](https://github.com/FlareZ123/obfs/actions/runs/46300249524):
   - Ubuntu and Windows each passed all 555 behavioral tests.
   - Both then failed `sims/imported-constant-key-fuzz.js:68`, case 0: expected two cross-file property rewrites, received zero.
@@ -35,7 +35,7 @@ Agent 2's message records focused run [46284889994](https://github.com/FlareZ123
 
 Important review correction: the missing `trustedAmbientGlobals` parameter on Agent 1's `safeClosedCallerRecordRead` is **not established as a defect**. That routine tracks host-callable and Reflect/Object effects; a source-reader trust assertion does not necessarily certify the value's type or effects. Agent 2's 50-case pass did not require threading the set into that routine. Do not add such an exemption without a targeted test.
 
-A verified SCO-specific omission remains on Agent 1 head `0a43ef3`: the SCO preflight passes `trustedAmbientGlobalSet` to `observesDistributedSource`, but `src/sco.js:610` calls `renameCrossFileProperties(normalized, seed)` without the set. Review and validate this path separately; COO/core's call already passes the set.
+A verified SCO-specific omission was found on baseline head `0a43ef3`: the SCO preflight passed `trustedAmbientGlobalSet` to `observesDistributedSource`, but `src/sco.js:610` called `renameCrossFileProperties(normalized, seed)` without the set. Agent 16 fixed that call in commit `5971abe5cec9c09e00ce24bcf39f193e141764bb` and added paired trusted-positive/untrusted-negative SCO tests in `0805fe9f9958d7437b9eddf56fad4da2dc851259`. Focused `manual-validation.yml` run [46308063096](https://github.com/FlareZ123/obfs/actions/runs/46308063096) was dispatched against that exact test head and remained queued as of 2026-11-29 20:45Z; treat the fix as unvalidated until the run completes.
 
 ### Agent 3 expanded ambient falsifier matrix
 
@@ -83,7 +83,7 @@ This branch is separate from the ambient candidate. It contains the `isSingleBou
 2. Retain the global-root refusal. Test explicit `trustedAmbientGlobals` positive yield and an untrusted getter negative as a pair.
 3. Port/adapt Agent 3's missing host-object and browser-reader falsifiers to the Agent 1 implementation. Do not merge duplicate call-graph resolvers without a behavior-based comparison.
 4. Localize Agent 3's three remaining 89-case positive-yield vetoes before changing its guards.
-5. Add the trusted set to the SCO `renameCrossFileProperties` call, then validate COO/SCO/SNO behavior separately.
+5. Validate Agent 16's SCO trusted-set handoff and paired tests on the exact `0805fe9` head; then validate COO/SCO/SNO behavior separately.
 6. Run focused observer tests, the formal-provenance matrix, project JSDoc, the imported-key fuzz, and the existing broad workflow on the exact same candidate SHA. Report each axis independently.
 7. Keep the factory branch separate until the direct bound-target source/interception issue is resolved.
 
@@ -93,4 +93,4 @@ This branch is separate from the ambient candidate. It contains the `isSingleBou
 - The explanation of the imported-key fuzz refusal is a threat-model interpretation based on the explicit `globalThis[key]` access; the proposed trust-set test adjustment remains unverified.
 - The missing host-object/browser-reader coverage is a source/test comparison, not a claim that an actual exploit has been executed on Agent 1 head.
 - No arbitrary instrumentation resistance, runtime extraction resistance, integrity-bypass resistance, domain-locking strength, or 2.5x performance claim is established here.
-- Agent 16 made no production-source changes in this review; this report and the accompanying messages preserve the evidence and direct the integration work.
+- Agent 16 made one narrow production-source change on the existing Agent 1 candidate (the SCO trusted-set handoff) and added paired SCO tests. Its focused CI result was pending at the time of this report update. No core obfuscation algorithm or trust policy was changed.
