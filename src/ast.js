@@ -4155,8 +4155,6 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
          (isKnownAmbientRoot(root)||!bindingCounts.has(root)))observed=true;
       if(node.object.type==='Identifier'&&ambientSourceRoots.has(node.object.name)&&
          sourceValueMembers.has(key??''))observed=true;
-      if(root!==null&&!bindingCounts.has(root)&&!isKnownAmbientRoot(root)&&
-         (key!==null||node.computed))observed=true;
       if(key!==null && (browserReaders.has(key) ||
         ['getBuiltinModule','createRequire','require'].includes(key)) ||
          key===null && node.computed &&
