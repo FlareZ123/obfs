@@ -4080,7 +4080,8 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
     }
     if((node.type==='FunctionExpression'||node.type==='ArrowFunctionExpression')&&
        parent?.type==='VariableDeclarator'&&parent.id.type==='Identifier'&&
-       parent.kind==='const') {
+       ancestors.at(-2)?.type==='VariableDeclaration'&&
+       ancestors.at(-2).kind==='const') {
       const scope=lexical.resolveBinding(parent.id.name,ancestors);
       if(scope)registerLocalFunction(parent.id.name,scope,node);
     }
