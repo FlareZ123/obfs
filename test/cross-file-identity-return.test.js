@@ -602,3 +602,11 @@ test('factory proof refuses result roots from different scopes and mutable bindi
   for(const main of cases)
     await checkFactory(factory,main,0,'coo');
 });
+
+test('factory proof refuses an exported factory whose binding can be replaced by direct eval',async()=>{
+  const factory='export function makeState(){return {secretField:17,otherField:5};}'+
+    'eval("makeState = function(){return {secretField:41,otherField:7};}");';
+  const main='import {makeState} from "./state.mjs";'+
+    'const value=makeState();console.log(value.secretField+value.otherField);';
+  await checkFactory(factory,main,0);
+});
