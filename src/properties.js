@@ -1364,7 +1364,7 @@ function renameLocalProperties(source, ast, options) {
   let objects = 0;
   let properties = 0;
   for (const candidate of candidates) {
-    const proof = proveLocalObject(ast, candidate.name, bindings);
+    const proof = proveLocalObject(ast,candidate.name,bindings,new Map(),new Map(),new Map(),new Map(),new Set(),false,[],internalExportedFunctions);
     if (!proof || (!proof.members.length && !proof.patterns.length && !proof.inChecks.length)) continue;
     // An unowned field may invoke an inherited getter with this=object. That
     // getter can enumerate own keys, making otherwise private renaming visible.
