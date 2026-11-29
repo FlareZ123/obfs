@@ -3989,6 +3989,18 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       if(method==='create'&&value.arguments[0])
         return isGlobalRootExpression(value.arguments[0],ancestors);
     }
+    if(value?.type==='MemberExpression') {
+      const property=value.computed?knownKey(value.property):
+        value.property.type==='Identifier'?value.property.name:null;
+      const revocable=value.object?.type==='CallExpression'&&
+        value.object.callee?.type==='MemberExpression'&&
+        value.object.callee.object?.type==='Identifier'&&
+        value.object.callee.object.name==='Proxy'&&
+        (value.object.callee.computed?knownKey(value.object.callee.property):
+          value.object.callee.property.type==='Identifier'?value.object.callee.property.name:null)==='revocable';
+      if(property==='proxy'&&revocable&&value.object.arguments[0])
+        return isGlobalRootExpression(value.object.arguments[0],ancestors);
+    }
     if(value?.type!=='MemberExpression')return false;
     const key=value.computed?knownKey(value.property):
       value.property.type==='Identifier'?value.property.name:null;
@@ -4191,12 +4203,30 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
     return argument?.type!=='ArrayExpression' ||
       mayWriteIntegrityMarkup(argument.elements);
   }
+  const objectAssignAliases=new Set();
+  walk(ast,node=>{
+    if(node.type==='VariableDeclarator'&&node.id.type==='Identifier'&&
+       node.init?.type==='MemberExpression'&&node.init.object.type==='Identifier'&&
+       node.init.object.name==='Object'&&
+       (node.init.computed?knownKey(node.init.property):
+         node.init.property.type==='Identifier'?node.init.property.name:null)==='assign') {
+      objectAssignAliases.add(node.id.name);
+    }
+  });
   let observed=false;
   walk(ast,(node,parent,key,ancestors)=>{
     // Object spread and Object.assign read enumerable source values, invoking
     // host getters on a copied global object even when the later copy is local.
     if(node.type==='SpreadElement'&&parent?.type==='ObjectExpression'&&
        isGlobalRootExpression(node.argument,[...ancestors,node]))observed=true;
+    if(node.type==='CallExpression'&&node.callee.type==='Identifier'&&
+       objectAssignAliases.has(node.callee.name)&&node.arguments.some(argument=>
+         isGlobalRootExpression(argument,[...ancestors,node])))observed=true;
+    if(node.type==='CallExpression'&&node.callee.type==='MemberExpression'&&
+       ['Object','Reflect'].includes(node.callee.object.type==='Identifier'?node.callee.object.name:'')&&
+       (node.callee.computed?knownKey(node.callee.property):
+         node.callee.property.type==='Identifier'?node.callee.property.name:null)==='setPrototypeOf'&&
+       node.arguments[1]&&isGlobalRootExpression(node.arguments[1],[...ancestors,node]))observed=true;
     if(lexical.isReference(node,parent,key,ancestors)&&!lexical.isBound(node.name,ancestors)&&
        !isKnownAmbientName(node.name))observed=true;
     if(node.type==='WithStatement'||node.type==='CallExpression'&&
@@ -4268,7 +4298,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       }
       if(node.callee.object.type==='Identifier' &&
          node.callee.object.name==='Object' && method==='assign') {
-        if(node.arguments.slice(1).some(argument=>
+        if(node.arguments.some(argument=>
           isGlobalRootExpression(argument,[...ancestors,node])))observed=true;
         const scriptTarget=isScriptElementTarget(node.arguments[0]);
         for(const item of node.arguments.slice(1)) {
