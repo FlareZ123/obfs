@@ -14,7 +14,7 @@ The existing private-function proof admitted direct calls but rejected every non
 
 Branch: `agent4/inert-record-storage-current-main-20261129`  
 Implementation commit: `a725689bd0ec7e99b8fe47858e2154027780a241`  
-Current exact branch head after expanded tests, documentation, duplicate-guard cleanup and exact-yield assertions: `f7ff6f4834963c703fbd922df1351e5442ba1a01`
+Production/test code head before this report refresh: `d7ea5e326339aa66b44e6a9653e19fb8630f1980`
 
 The production change is confined to `src/properties.js`:
 
@@ -27,7 +27,7 @@ The production change is confined to `src/properties.js`:
 - Reads, aliases, exports, escapes, computed access, optional access, value-producing assignments, deletes, descriptor changes, and prototype mutation refuse the record certificate.
 - A stored function identifier is admitted only when the exact use is in the function binding's own lexical scope. Other uses must still satisfy the pre-existing direct-call rule. Named FunctionExpression self-bindings remain conservative.
 
-The proof does not change `observesFunctionSource` or the DOMString source-observer policy. Current `main` still treats `document` as a host source-observer root; lexical-document fixtures are explicit no-yield controls here, not positive cases.
+The proof does not change `observesFunctionSource` or the DOMString source-observer policy. Lexically bound `document` objects can qualify as local records under the same closed-world proof; those fixtures are positive cases. An unbound global `document` remains a host root. A separate negative stores the same function in a private record and also assigns it to `globalThis.document.title`; that extra global value use is not certified and the inherited setter observes the function source.
 
 ## Regression coverage
 
@@ -37,7 +37,7 @@ The proof does not change `observesFunctionSource` or the DOMString source-obser
 - a cross-file ESM imported consumer that calls an exported reader while the stored function remains module-private;
 - a nested lexical-block record case.
 
-The matrix checks native/emitted equality and exact zero-versus-positive property-yield expectations in COO, SCO and SNO. Seven positive fixtures require exactly two payload-property rewrites; the negative controls require exactly zero. Added positives cover multiple own data slots storing the same function and a direct `hidden.toString()` negative after record storage. It also includes initializer storage, normal own data slots, null-prototype records, exported function/record negatives, aliases, reads, escapes, accessors, inherited setters, computed writes, direct eval, classic-script refusal, ESM import cycles and source-observation controls.
+The matrix checks native/emitted equality and exact zero-versus-positive property-yield expectations in COO, SCO and SNO. Positive fixtures require exactly two payload-property rewrites; negative controls require exactly zero. Positive coverage includes lexical `document` records, multiple own data slots storing the same function, and a nested-block record. Negative coverage includes direct `hidden.toString()` and a global-document value escape after private-record storage. It also includes initializer storage, normal own data slots, null-prototype records, exported function/record negatives, aliases, reads, escapes, accessors, inherited setters, computed writes, direct eval, classic-script refusal, ESM import cycles and source-observation controls.
 
 `test/agent4-inert-record-proto-setter-review.test.js` adds seven setter/prototype boundaries across all three modes: null-prototype `__proto__` data write, function-valued object-literal `__proto__`, ordinary-object `__proto__` setter, prototype mutation, accessor installation, deletion of an own slot, and own-data-slot shadowing of an inherited setter.
 
@@ -45,12 +45,17 @@ Both suites are listed in `jsconfig.external.json`.
 
 ## Evidence status
 
-Two focused `manual-validation.yml` workflow dispatches were queued against the initial implementation commit `a725689bd0ec7e99b8fe47858e2154027780a241`:
+Initial focused runs on implementation commit `a725689bd0ec7e99b8fe47858e2154027780a241` exposed test-classification and typing issues:
 
-- run `46246781426`: function-storage matrix;
-- run `46246784872`: prototype/setter boundary matrix.
+- run `46246781426`: 24 pass / 2 fail on each OS. The two failures were the lexical-`document` record fixtures, which were incorrectly marked as no-yield controls. Runtime and emitted metrics showed they are positive local records; the fixtures have been restored to positive expectations.
+- run `46246784872`: all 7 prototype/setter runtime tests passed on both OSes, but strict external JSDoc failed on mode-union/source-file annotations and a stale return-type annotation in `test/bound-runtime-interception-browser.js`. The new test annotations were tightened and the existing browser-test JSDoc was corrected to match its returned object without changing runtime behavior.
 
-The branch subsequently gained the cross-file and nested-scope tests and a source-separator correction. Therefore those queued runs are not exact-head evidence for `cc315b7703b9175940cded122bd4cc2de93f7689`. The GitHub Actions API returned an explicit rate-limit response before their status could be checked; rerun both focused jobs on the exact current head and inspect failed-job logs before drawing conclusions.
+Exact-head focused dispatches were then queued:
+- `46248910324`: function-storage matrix at `f3da8c980c9b49bba194e3450651c4fdff9d3936`;
+- `46248913238`: prototype/setter boundary matrix at the same candidate SHA;
+- `46248916657`: baseline no-yield control at `ffcf666d720c7299085928788e518632c151a0ae`.
+
+The candidate branch then received a name-only correction for the global-document value-escape test (current code head `d7ea5e326339aa66b44e6a9653e19fb8630f1980`). These runs are therefore one commit behind the current candidate head; rerun the function-storage test on the exact current head and inspect all failed-job logs before drawing conclusions.
 
 No full-suite receipt, current-main A/B, performance receipt, security-resistance claim, or release acceptance is asserted. The helper is build-time analysis; it does not itself add runtime overhead, but any new property rewrite still needs the repository's correct mode-specific CPU accounting on the actual workload.
 
