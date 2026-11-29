@@ -3668,8 +3668,10 @@ function createLexicalBindingResolver(ast) {
  * @param {Map<string,string>} [importedStrings] Proven immutable ESM imports.
  * @returns {boolean}
  */
-function observesDistributedSource(ast,importedStrings=new Map()) {
+function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientGlobals=new Set()) {
   const lexical=createLexicalBindingResolver(ast);
+  /** @param {string} name @returns {boolean} */
+  const isKnownAmbientName=name=>knownAmbientIdentifiers.has(name)||trustedAmbientGlobals.has(name);
   const fileModules=new Set(['fs','fs/promises','node:fs','node:fs/promises']);
   // Inspector sessions can request Debugger.getScriptSource from V8 for an
   // already-loaded script. This observes exact distributed source bytes
@@ -4160,7 +4162,7 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
   let observed=false;
   walk(ast,(node,parent,key,ancestors)=>{
     if(lexical.isReference(node,parent,key)&&!lexical.isBound(node.name,ancestors)&&
-       !knownAmbientIdentifiers.has(node.name))observed=true;
+       !isKnownAmbientName(node.name))observed=true;
     if(node.type==='WithStatement'||node.type==='CallExpression'&&
        node.callee.type==='Identifier'&&node.callee.name==='eval')observed=true;
     // HTMLScriptElement.integrity can pin another published script's exact
@@ -4304,7 +4306,7 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
            canReadLoaderRoot(target,field) ||
            isGlobalRootExpression(target,[...ancestors,node]) &&
              (field===null || browserReaders.has(field) ||
-              !knownAmbientIdentifiers.has(field)))observed=true;
+              !isKnownAmbientName(field)))observed=true;
       }
     }
     if(node.type==='Identifier' && browserReaders.has(node.name))observed=true;
@@ -4312,7 +4314,7 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
       const key=node.computed ? knownKey(node.property) :
         node.property.type==='Identifier' ? node.property.name : null;
       if(isGlobalRootExpression(node.object,[...ancestors,node])&&
-         (key===null||!knownAmbientIdentifiers.has(key)))observed=true;
+         (key===null||!isKnownAmbientName(key)))observed=true;
       if(key!==null && (browserReaders.has(key) ||
         ['getBuiltinModule','createRequire','require'].includes(key)) ||
          key===null && node.computed &&
@@ -4330,7 +4332,7 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
       const target=node.arguments[1] ? knownKey(node.arguments[1]) : null;
       if(isGlobalRootExpression(root,[...ancestors,node]) &&
          (target===null || browserReaders.has(target) ||
-          !knownAmbientIdentifiers.has(target) ||
+          !isKnownAmbientName(target) ||
           ['require','process','module','performance','getBuiltinModule',
             'createRequire'].includes(target)) ||
          canReadPerformanceRoot(root) &&
@@ -4353,7 +4355,7 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
       if(['get','getOwnPropertyDescriptor'].includes(method??'')) {
         if(isGlobalRootExpression(root,[...ancestors,node]) &&
            (target===null || browserReaders.has(target) ||
-            !knownAmbientIdentifiers.has(target) ||
+            !isKnownAmbientName(target) ||
             ['require','process','module','getBuiltinModule','createRequire'].includes(target)))observed=true;
         if(canReadLoaderRoot(root,target) ||
            isProcessModuleRequire(root) && canReachLoader('process',target))observed=true;
