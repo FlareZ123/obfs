@@ -1,6 +1,7 @@
 'use strict';
 
 const acorn = require('acorn');
+const path = require('node:path');
 
 /** @type {WeakMap<object,boolean>} */
 const sourceObservationCache=new WeakMap();
@@ -3674,9 +3675,10 @@ function createLexicalBindingResolver(ast) {
  * @param {AstNode} ast
  * @param {Map<string,string>} [importedStrings] Proven immutable ESM imports.
  * @param {Set<string>} [trustedAmbientGlobals] Explicitly reviewed host globals/property names.
+ * @param {Map<string,Set<number>>} [ambientFunctionParameters] Cross-module callsite-proven ambient formals.
  * @returns {boolean}
  */
-function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientGlobals=new Set()) {
+function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientGlobals=new Set(),ambientFunctionParameters=new Map()) {
   const lexical=createLexicalBindingResolver(ast);
   /** @param {string} name @returns {boolean} */
   const isKnownAmbientName=name=>knownAmbientIdentifiers.has(name)||trustedAmbientGlobals.has(name);
@@ -4284,60 +4286,26 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
     const target=resolveLocalFunction(node.callee,ancestors);
     return target?{target,args:expandLiteralCallArguments(node.arguments)}:null;
   }
-  // Exported callables may be invoked by a host outside the supplied module
-  // graph. Treat their object parameters as ambient roots unless the caller
-  // contract is explicitly narrowed by a future inter-module proof.
-  /** @param {AstNode|null|undefined} fn @returns {void} */
-  function markExportedCallable(fn) {
-    if(!fn)return;
-    if(fn.type==='FunctionDeclaration'||fn.type==='FunctionExpression'||
-       fn.type==='ArrowFunctionExpression') {
-      for(const parameter of fn.params)markAmbientParameterPattern(parameter,fn);
-      return;
-    }
-    if(fn.type==='ClassDeclaration'||fn.type==='ClassExpression') {
-      walk(fn,child=>{
-        if(child.type==='MethodDefinition'&&child.value)
-          for(const parameter of child.value.params)
-            markAmbientParameterPattern(parameter,child.value);
+  for(const [functionName,indices] of ambientFunctionParameters) {
+    if(functionName==='$default') {
+      walk(ast,node=>{
+        if(node.type==='ExportDefaultDeclaration'&&node.declaration&&
+           ['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(node.declaration.type)) {
+          for(const index of indices) {
+            const parameter=node.declaration.params[index];
+            if(parameter)markAmbientParameterPattern(parameter,node.declaration);
+          }
+        }
       });
-      return;
+      continue;
     }
-    if(fn.type==='ObjectExpression') {
-      walk(fn,child=>{
-        if((child.type==='FunctionExpression'||child.type==='ArrowFunctionExpression')&&
-           child.params)for(const parameter of child.params)
-            markAmbientParameterPattern(parameter,child);
-      });
+    const fn=resolveLocalFunction(/** @type {AstNode} */ ({type:'Identifier',name:functionName}),[ast]);
+    if(!fn)continue;
+    for(const index of indices) {
+      const parameter=fn.params?.[index];
+      if(parameter)markAmbientParameterPattern(parameter,fn);
     }
   }
-  walk(ast,(node,parent,key,ancestors)=>{
-    if(node.type!=='ExportNamedDeclaration'&&node.type!=='ExportDefaultDeclaration')return;
-    const declaration=node.declaration;
-    if(declaration) {
-      if(declaration.type==='FunctionDeclaration'||declaration.type==='FunctionExpression'||
-         declaration.type==='ArrowFunctionExpression'||declaration.type==='ClassDeclaration'||
-         declaration.type==='ClassExpression'||declaration.type==='ObjectExpression')
-        markExportedCallable(declaration);
-      else if(declaration.type==='VariableDeclaration') {
-        for(const declarator of declaration.declarations) {
-          if(declarator.id.type==='Identifier') {
-            const fn=resolveLocalFunction(declarator.id,[...ancestors,node,declaration]);
-            if(fn)markExportedCallable(fn);
-            else markExportedCallable(declarator.init);
-          } else markExportedCallable(declarator.init);
-        }
-      } else if(declaration.type==='Identifier') {
-        markExportedCallable(resolveLocalFunction(declaration,[...ancestors,node]));
-      }
-    }
-    if(node.type==='ExportNamedDeclaration'&&!node.source) {
-      for(const specifier of node.specifiers) {
-        if(specifier.type==='ExportSpecifier'&&specifier.local.type==='Identifier')
-          markExportedCallable(resolveLocalFunction(specifier.local,[...ancestors,node]));
-      }
-    }
-  });
   let parameterFlowChanged;
   do {
     parameterFlowChanged=false;
@@ -4979,4 +4947,199 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
   return observed;
 }
 
-module.exports = {parse, walk, applyEdits, observesFunctionSource, observesDistributedSource, staticString, collectDirectCarrierFactories, sourceSpelledErrorOperand};
+/**
+ * Propagate ambient-root arguments across direct named ESM import calls.
+ * This is callsite-driven: exported APIs not called with a global root inside
+ * the supplied module set do not have all ordinary object parameters marked
+ * as ambient roots.
+ *
+ * @param {{path:string,code:string,sourceType?:string}[]} files
+ * @returns {Map<string,Map<string,Set<number>>>}
+ */
+function collectCrossModuleAmbientParameters(files) {
+  /** @typedef {{file:{path:string,code:string,sourceType?:string},ast:AstNode,exports:Map<string,string|{targetPath:string,exportName:string}>,functions:Set<string>}} ModuleRecord */
+  /** @type {Map<string,ModuleRecord>} */
+  const modules=new Map();
+  /** @param {string} value @returns {string} */
+  const normalize=value=>path.posix.normalize(value.replace(/\\/g,'/'));
+  for(const file of files) {
+    if(typeof file.code!=='string')continue;
+    const sourceType=file.sourceType??(file.path.endsWith('.mjs')?'module':'script');
+    if(sourceType!=='module')continue;
+    let ast;
+    try { ast=parse(file.code,'module'); } catch { continue; }
+    modules.set(normalize(file.path),{file,ast,exports:new Map(),functions:new Set()});
+  }
+  for(const record of modules.values()) {
+    walk(record.ast,node=>{
+      if(node.type==='FunctionDeclaration'&&node.id?.type==='Identifier')
+        record.functions.add(node.id.name);
+      if(node.type==='VariableDeclarator'&&node.id.type==='Identifier'&&
+         ['FunctionExpression','ArrowFunctionExpression'].includes(node.init?.type))
+        record.functions.add(node.id.name);
+    });
+    walk(record.ast,node=>{
+      if(node.type==='ExportNamedDeclaration') {
+        const declaration=node.declaration;
+        if(declaration?.type==='FunctionDeclaration'&&declaration.id?.type==='Identifier')
+          record.exports.set(declaration.id.name,declaration.id.name);
+        if(declaration?.type==='VariableDeclaration') {
+          for(const entry of declaration.declarations) {
+            if(entry.id.type==='Identifier'&&
+               ['FunctionExpression','ArrowFunctionExpression'].includes(entry.init?.type))
+              record.exports.set(entry.id.name,entry.id.name);
+          }
+        }
+        if(node.source?.type==='Literal'&&typeof node.source.value==='string') {
+          const targetPath=normalize(path.posix.join(path.posix.dirname(record.file.path),node.source.value));
+          for(const specifier of node.specifiers??[]) {
+            if(specifier.type!=='ExportSpecifier')continue;
+            const imported=specifier.local.type==='Identifier'?specifier.local.name:
+              typeof specifier.local.value==='string'?specifier.local.value:null;
+            const exported=specifier.exported.type==='Identifier'?specifier.exported.name:
+              typeof specifier.exported.value==='string'?specifier.exported.value:null;
+            if(imported&&exported)record.exports.set(exported,{targetPath,exportName:imported});
+          }
+        } else {
+          for(const specifier of node.specifiers??[]) {
+            if(specifier.type!=='ExportSpecifier'||specifier.local.type!=='Identifier')continue;
+            const local=specifier.local.name;
+            const exported=specifier.exported.type==='Identifier'?specifier.exported.name:
+              typeof specifier.exported.value==='string'?specifier.exported.value:null;
+            if(exported&&record.functions.has(local))record.exports.set(exported,local);
+          }
+        }
+      }
+      if(node.type==='ExportDefaultDeclaration') {
+        const declaration=node.declaration;
+        if(declaration?.type==='FunctionDeclaration') {
+          record.exports.set('default',declaration.id?.name??'$default');
+          if(declaration.id?.name)record.functions.add(declaration.id.name);
+        } else if(['FunctionExpression','ArrowFunctionExpression'].includes(declaration?.type))
+          record.exports.set('default',declaration.id?.name??'$default');
+        else if(declaration?.type==='Identifier'&&record.functions.has(declaration.name))
+          record.exports.set('default',declaration.name);
+      }
+    });
+  }
+  /**
+   * @param {string} targetPath
+   * @param {string} exportName
+   * @param {Set<string>} [seen]
+   * @returns {{record:ModuleRecord,localName:string}|null}
+   */
+  function resolveExport(targetPath,exportName,seen=new Set()) {
+    const key=targetPath+'#'+exportName;
+    if(seen.has(key))return null;
+    seen.add(key);
+    const record=modules.get(targetPath);
+    const value=record?.exports.get(exportName);
+    if(!record||!value)return null;
+    if(typeof value==='string')return {record,localName:value};
+    return resolveExport(value.targetPath,value.exportName,seen);
+  }
+  /** @type {Map<string,Map<string,Set<number>>>} */
+  const result=new Map();
+  for(const caller of modules.values()) {
+    /** @type {Map<string,{targetPath:string,exportName:string}>} */
+    const importedFunctions=new Map();
+    const shadowed=new Set();
+    walk(caller.ast,node=>{
+      if(node.type==='ImportDeclaration'&&node.source.type==='Literal'&&
+         typeof node.source.value==='string') {
+        const targetPath=normalize(path.posix.join(path.posix.dirname(caller.file.path),node.source.value));
+        if(!modules.has(targetPath))return;
+        for(const specifier of node.specifiers) {
+          if(specifier.type==='ImportSpecifier') {
+            const imported=specifier.imported.type==='Identifier'?specifier.imported.name:
+              typeof specifier.imported.value==='string'?specifier.imported.value:null;
+            if(imported&&specifier.local.type==='Identifier')
+              importedFunctions.set(specifier.local.name,{targetPath,exportName:imported});
+          } else if(specifier.type==='ImportDefaultSpecifier')
+            importedFunctions.set(specifier.local.name,{targetPath,exportName:'default'});
+        }
+      }
+      if(node.type==='FunctionDeclaration'&&node.id?.type==='Identifier'&&
+         importedFunctions.has(node.id.name))shadowed.add(node.id.name);
+      if(node.type==='VariableDeclarator'&&node.id.type==='Identifier'&&
+         importedFunctions.has(node.id.name)&&node.init?.type!=='Identifier')
+        shadowed.add(node.id.name);
+      if((node.type==='FunctionDeclaration'||node.type==='FunctionExpression'||
+          node.type==='ArrowFunctionExpression')&&node.params) {
+        for(const parameter of node.params) {
+          if(parameter.type==='Identifier'&&importedFunctions.has(parameter.name))
+            shadowed.add(parameter.name);
+        }
+      }
+    });
+    // Immutable local aliases of imported functions remain the same import.
+    let aliasesChanged;
+    do {
+      aliasesChanged=false;
+      walk(caller.ast,(node,parent)=>{
+        if(node.type!=='VariableDeclarator'||parent?.type!=='VariableDeclaration'||
+           parent.kind!=='const'||node.id.type!=='Identifier'||
+           node.init?.type!=='Identifier'||importedFunctions.has(node.id.name))return;
+        const source=importedFunctions.get(node.init.name);
+        if(source) {
+          importedFunctions.set(node.id.name,source);
+          aliasesChanged=true;
+        }
+      });
+    }while(aliasesChanged);
+    for(const name of shadowed)importedFunctions.delete(name);
+    /** @type {Set<string>} */
+    const boundRootNames=new Set();
+    walk(caller.ast,node=>{
+      if(node.type==='VariableDeclarator'&&node.id.type==='Identifier')
+        boundRootNames.add(node.id.name);
+      if((node.type==='FunctionDeclaration'||node.type==='ClassDeclaration')&&node.id?.type==='Identifier')
+        boundRootNames.add(node.id.name);
+      if(node.type==='ImportDeclaration') {
+        for(const specifier of node.specifiers)boundRootNames.add(specifier.local.name);
+      }
+      if((node.type==='FunctionDeclaration'||node.type==='FunctionExpression'||
+          node.type==='ArrowFunctionExpression')&&node.params) {
+        for(const parameter of node.params) {
+          if(parameter.type==='Identifier')boundRootNames.add(parameter.name);
+          else if(parameter.type==='ObjectPattern'||parameter.type==='ArrayPattern')
+            walk(parameter,child=>{if(child.type==='Identifier')boundRootNames.add(child.name);});
+        }
+      }
+    });
+    const rootAliases=new Set(['globalThis','window','self','global'].filter(name=>!boundRootNames.has(name)));
+    let rootsChanged;
+    do {
+      rootsChanged=false;
+      walk(caller.ast,(node,parent)=>{
+        if(node.type!=='VariableDeclarator'||parent?.type!=='VariableDeclaration'||
+           parent.kind!=='const'||node.id.type!=='Identifier'||
+           node.init?.type!=='Identifier'||!rootAliases.has(node.init.name)||
+           rootAliases.has(node.id.name))return;
+        rootAliases.add(node.id.name);
+        rootsChanged=true;
+      });
+    }while(rootsChanged);
+    walk(caller.ast,node=>{
+      if(node.type!=='CallExpression'||node.callee.type!=='Identifier')return;
+      const imported=importedFunctions.get(node.callee.name);
+      if(!imported)return;
+      const resolved=resolveExport(imported.targetPath,imported.exportName);
+      if(!resolved)return;
+      const actualIndices=[];
+      for(let index=0;index<node.arguments.length;index++) {
+        const actual=node.arguments[index];
+        if(actual.type==='Identifier'&&rootAliases.has(actual.name))actualIndices.push(index);
+      }
+      if(!actualIndices.length)return;
+      const fileParameters=result.get(resolved.record.file.path)??new Map();
+      const indices=fileParameters.get(resolved.localName)??new Set();
+      for(const index of actualIndices)indices.add(index);
+      fileParameters.set(resolved.localName,indices);
+      result.set(resolved.record.file.path,fileParameters);
+    });
+  }
+  return result;
+}
+
+module.exports = {parse, walk, applyEdits, observesFunctionSource, observesDistributedSource, collectCrossModuleAmbientParameters, staticString, collectDirectCarrierFactories, sourceSpelledErrorOperand};
