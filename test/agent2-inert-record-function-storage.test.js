@@ -351,6 +351,43 @@ test('private inert record survives side-effect-only ESM import cycle',()=>{
     'the unexported local record must not block the closed payload owner proof');
 });
 
+
+test('private inert record remains private with unrelated export in ESM cycle',()=>{
+  const sources=[
+    {
+      path:'a.mjs',sourceType:'module',code:[
+        'import "./b.mjs";',
+        'const record={__proto__:null};',
+        'const payload={answer:7,addend:9};',
+        'function hidden(input){return input+payload.answer+payload.addend;}',
+        'record.title=hidden;',
+        'export function sample(){return hidden(1);}',
+        'globalThis.answer=sample();'
+      ].join('\n')
+    },
+    {
+      path:'b.mjs',sourceType:'module',code:[
+        'import {sample} from "./a.mjs";',
+        'globalThis.before=typeof globalThis.answer;'
+      ].join('\n')
+    }
+  ];
+  const baseline=executeModuleGraph(sources.map(file=>({path:file.path,code:file.code})));
+  assert.deepEqual(baseline,{answer:17,before:'undefined'});
+  const output=obfuscateFiles(sources,{
+    mode:'coo',seed:'agent2-private-record-esm-cycle-with-export',
+    closedWorld:true,identifiers:false,properties:true,strings:false
+  });
+  const emitted=executeModuleGraph(output.files.map(file=>({
+    path:file.path,code:String(file.code)
+  })));
+  assert.deepEqual(emitted,baseline);
+  const entry=output.files.find(file=>file.path==='a.mjs');
+  assert.ok(entry);
+  assert.ok(entry.metrics.properties>=2,
+    'an unrelated exported reader must not expose the unexported record or private function');
+});
+
 test('classic sibling script source observer vetoes private-function rewrite',()=>{
   const sources=[
     [
