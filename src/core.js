@@ -4,7 +4,7 @@ const path = require('node:path');
 const {isBuiltin}=require('node:module');
 const {randomBytes, createHash} = require('node:crypto');
 const {parse,walk,observesFunctionSource,observesDistributedSource,staticString} = require('./ast');
-const {renameLocalProperties,collectBindings} = require('./properties');
+const {renameLocalProperties,collectBindings,hasUnprovedAmbientReferences} = require('./properties');
 const {symbolizeLocalProperties} = require('./symbol-properties');
 const {encodeStrings} = require('./strings');
 const {provenLocalReflectGetCaptures} = require('./decoder-safe-reads');
@@ -2008,7 +2008,8 @@ function obfuscateFiles(files, options = {}) {
   const remoteSourceObserver=hasPinnedLocalJavaScriptIntegrity(prepared) ||
     prepared.some(file=>
     file.sourceType!=='asset' && typeof file.code==='string' &&
-    (observesDistributedSource(parse(file.code,file.sourceType),importedStringProof.get(file.path)) ||
+    (hasUnprovedAmbientReferences(parse(file.code,file.sourceType)) ||
+      observesDistributedSource(parse(file.code,file.sourceType),importedStringProof.get(file.path)) ||
       prepared.length>1 && observesFunctionSource(parse(file.code,file.sourceType),
         importedStringProof.get(file.path),importedCloneProof.get(file.path),
         importedFunctionArrays.get(file.path),importedPrimitiveProof.get(file.path),

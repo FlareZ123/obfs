@@ -3,7 +3,7 @@
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {walk,applyEdits,parse,observesFunctionSource,observesDistributedSource,staticString,collectDirectCarrierFactories} = require('./ast');
-const {collectBindings,proveLocalObject,staticName,patternPropertyEdits,inOperatorPropertyEdits,isLiteralValue,isPrimitiveConstantExpression,ownPropertyName,singleUseFactoryObject} = require('./properties');
+const {collectBindings,hasUnprovedAmbientReferences,proveLocalObject,staticName,patternPropertyEdits,inOperatorPropertyEdits,isLiteralValue,isPrimitiveConstantExpression,ownPropertyName,singleUseFactoryObject} = require('./properties');
 const {proveDirectReaderPrimitives}=require('./direct-reader-primitives');
 
 /** @typedef {import('./core').SourceFile & {sourceType:import('./core').SourceType}} SourceFile */
@@ -2224,7 +2224,8 @@ function renameCrossFileProperties(files,seed) {
     if(observesFunctionSource(module.ast,verifiedStrings.get(module.file.path),
        verifiedClones.get(module.file.path),new Set(),
        verifiedPrimitives.get(module.file.path),verifiedUrlStatics.get(module.file.path)) ||
-       observesDistributedSource(module.ast,verifiedStrings.get(module.file.path)))return {files,objects:0,properties:0};
+       observesDistributedSource(module.ast,verifiedStrings.get(module.file.path)) ||
+       hasUnprovedAmbientReferences(module.ast))return {files,objects:0,properties:0};
     // An unknown key on a global object may resolve to Function, Worker,
     // importScripts or another untracked module loader. Track direct global
     // aliases conservatively, including assignments, before proving that all

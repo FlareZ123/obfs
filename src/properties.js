@@ -310,6 +310,125 @@ function collectBindingScopes(ast) {
   return scopes;
 }
 
+
+/**
+ * Collect lexical scopes for bindings used by the ambient-capability gate.
+ * Unlike collectBindingScopes, this records every declaration scope and
+ * supports destructuring, catch bindings, class names, and implicit arguments.
+ * @param {AstNode} ast
+ * @returns {Map<string,Set<AstNode>>}
+ */
+function collectAmbientBindingScopes(ast) {
+  /** @type {Map<string,Set<AstNode>>} */
+  const scopes=new Map();
+  const lexical=new Set(['Program','BlockStatement','StaticBlock','SwitchStatement',
+    'ForStatement','ForInStatement','ForOfStatement','CatchClause']);
+  const functionScopes=new Set(['Program','FunctionDeclaration','FunctionExpression',
+    'ArrowFunctionExpression','StaticBlock']);
+  /** @param {string} name @param {AstNode} scope */
+  function add(name,scope) {
+    const entries=scopes.get(name)??new Set();
+    entries.add(scope);
+    scopes.set(name,entries);
+  }
+  /** @param {AstNode|null|undefined} pattern @param {AstNode} scope */
+  function bindPattern(pattern,scope) {
+    if(!pattern)return;
+    if(pattern.type==='Identifier')add(pattern.name,scope);
+    else if(pattern.type==='RestElement')bindPattern(pattern.argument,scope);
+    else if(pattern.type==='AssignmentPattern')bindPattern(pattern.left,scope);
+    else if(pattern.type==='ArrayPattern')for(const element of pattern.elements)bindPattern(element,scope);
+    else if(pattern.type==='ObjectPattern')for(const property of pattern.properties)
+      bindPattern(property.type==='RestElement'?property.argument:property.value,scope);
+  }
+  /** @param {AstNode[]} ancestors @param {Set<string>} kinds @returns {AstNode} */
+  function nearestScope(ancestors,kinds) {
+    for(let i=ancestors.length-1;i>=0;i--)if(kinds.has(ancestors[i].type))return ancestors[i];
+    return ast;
+  }
+  walk(ast,(node,parent,key,ancestors)=>{
+    if(node.type==='VariableDeclarator') {
+      const scope=parent?.kind==='var'
+        ?nearestScope(ancestors,functionScopes)
+        :nearestScope(ancestors,lexical);
+      bindPattern(node.id,scope);
+    } else if(node.type==='FunctionDeclaration') {
+      if(node.id)bindPattern(node.id,nearestScope(ancestors,lexical));
+      for(const param of node.params)bindPattern(param,node);
+      add('arguments',node);
+    } else if(node.type==='FunctionExpression') {
+      if(node.id)bindPattern(node.id,node);
+      for(const param of node.params)bindPattern(param,node);
+      add('arguments',node);
+    } else if(node.type==='ArrowFunctionExpression') {
+      for(const param of node.params)bindPattern(param,node);
+    } else if(node.type==='ClassDeclaration') {
+      if(node.id)bindPattern(node.id,nearestScope(ancestors,lexical));
+    } else if(node.type==='ClassExpression') {
+      if(node.id)bindPattern(node.id,node);
+    } else if(node.type==='CatchClause') {
+      bindPattern(node.param,node);
+    } else if(node.type==='ImportSpecifier'||node.type==='ImportDefaultSpecifier'||
+              node.type==='ImportNamespaceSpecifier') {
+      bindPattern(node.local,ast);
+    }
+  });
+  return scopes;
+}
+
+/**
+ * True when an input module depends on an ambient capability that is not
+ * explicitly admitted by the source-observer contract. An unknown global can
+ * be a getter-backed source reader even when the source contains no call.
+ *
+ * The intentionally small ambient allowlist matches the source-island policy:
+ * primitive constants, direct JSON.stringify calls, and direct console.log
+ * statements. All other free names, import.meta, dynamic import, with, and
+ * dynamic this are treated as opaque.
+ * @param {AstNode} ast
+ * @returns {boolean}
+ */
+function hasUnprovedAmbientReferences(ast) {
+  const scopes=collectAmbientBindingScopes(ast);
+  let opaque=false;
+  /** @param {AstNode|null} parent @param {string|null} key */
+  function grammarIdentifier(parent,key) {
+    if(parent?.type==='MemberExpression'&&key==='property'&&!parent.computed)return true;
+    if((parent?.type==='Property'||parent?.type==='MethodDefinition'||
+        parent?.type==='PropertyDefinition')&&key==='key'&&!parent.computed)return true;
+    if(parent?.type==='ImportSpecifier'&&key==='imported')return true;
+    if(parent?.type==='ExportSpecifier'&&key==='exported')return true;
+    if(parent?.type==='LabeledStatement'&&key==='label')return true;
+    return (parent?.type==='BreakStatement'||parent?.type==='ContinueStatement')&&key==='label';
+  }
+  /** @param {AstNode} node @param {AstNode|null} parent @param {string|null} key @param {AstNode[]} ancestors */
+  function admittedAmbient(node,parent,key,ancestors) {
+    if(node.name==='undefined'||node.name==='NaN'||node.name==='Infinity')return true;
+    if(parent?.type!=='MemberExpression'||key!=='object'||parent.computed||
+       parent.optional||parent.property?.type!=='Identifier')return false;
+    const call=ancestors[ancestors.length-2];
+    if(call?.type!=='CallExpression'||call.callee!==parent||call.optional)return false;
+    if(node.name==='JSON'&&parent.property.name==='stringify')return true;
+    if(node.name==='console'&&parent.property.name==='log') {
+      const statement=ancestors[ancestors.length-3];
+      return statement?.type==='ExpressionStatement'&&statement.expression===call;
+    }
+    return false;
+  }
+  walk(ast,(node,parent,key,ancestors)=>{
+    if(node.type==='ThisExpression'||node.type==='MetaProperty'||
+       node.type==='WithStatement'||node.type==='ImportExpression') {
+      opaque=true;
+      return;
+    }
+    if(node.type!=='Identifier'||grammarIdentifier(parent,key)||admittedAmbient(node,parent,key,ancestors))return;
+    const visible=scopes.get(node.name);
+    if(visible&&[...visible].some(scope=>ancestors.includes(scope)))return;
+    opaque=true;
+  });
+  return opaque;
+}
+
 /**
  * Resolve bounded compile-time computed own keys only when a same-scope
  * immutable key initializer executes before the private owner is created.
@@ -1285,6 +1404,7 @@ function singleUseFactoryObject(ast,bindings,expression) {
  * @returns {{code:string,objects:number,properties:number}}
  */
 function renameLocalProperties(source, ast, options) {
+  if(hasUnprovedAmbientReferences(ast))return {code:source,objects:0,properties:0};
   const bindings = collectBindings(ast);
   /** @type {{node:AstNode,name:string,properties:AstNode[]}[]} */
   const candidates = [];
@@ -1351,4 +1471,5 @@ function renameLocalProperties(source, ast, options) {
   return {code:applyEdits(source,edits),objects,properties};
 }
 
-module.exports = {renameLocalProperties,collectBindings,proveLocalObject,staticName,patternPropertyEdits,inOperatorPropertyEdits,isLiteralValue,isPrimitiveConstantExpression,ownPropertyName,singleUseFactoryObject};
+module.exports = {
+  hasUnprovedAmbientReferences,renameLocalProperties,collectBindings,proveLocalObject,staticName,patternPropertyEdits,inOperatorPropertyEdits,isLiteralValue,isPrimitiveConstantExpression,ownPropertyName,singleUseFactoryObject};
