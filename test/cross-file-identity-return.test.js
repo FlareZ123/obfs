@@ -259,6 +259,8 @@ test('ambient source capability escapes through exported parameters and aliased 
   /** @type {{label:string,utility:string,body:string}[]} */
   const variants=[
     {label:'exported function parameter',utility:'export function read(root){return root.ambientFilesystem.source;}',body:'import {read} from "./reader.mjs";const source=read(globalThis);'},
+    {label:'imported callable alias and root alias',utility:'export function read(root){return root.ambientFilesystem.source;}',body:'import {read as importedRead} from "./reader.mjs";const alias=importedRead;const root=globalThis;const source=alias(root);'},
+    {label:'default imported reader',utility:'export default function read(root){return root.ambientFilesystem.source;}',body:'import read from "./reader.mjs";const source=read(globalThis);'},
     {label:'aliased Proxy constructor',utility:'export const unused=0;',body:'const ProxyCtor=Proxy;const root=new ProxyCtor(globalThis,{});const source=root.ambientFilesystem.source;'},
     {label:'aliased Object.create',utility:'export const unused=0;',body:'const create=Object.create;const root=create(globalThis);const source=root.ambientFilesystem.source;'},
     {label:'destructured Object.assign',utility:'export const unused=0;',body:'const {assign}=Object;const copy=assign({},globalThis);const source=copy.ambientFilesystem.source;'},
