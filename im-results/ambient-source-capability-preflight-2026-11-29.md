@@ -1,6 +1,6 @@
 # Ambient source-capability preflight: lexical bindings and global roots
 
-**Status:** provisional engineering result; full cross-platform validation pending.
+**Status:** provisional engineering result; focused cross-platform validation pending. The last completed manual run (run 46232606532) was red only on two SCO positive-variant controls; the handler-wide trust-policy propagation was patched afterward. Runs 46241035836 and 46241418909 are queued, not green receipts.
 
 ## Problem
 
@@ -14,19 +14,19 @@ src/ast.js now builds a lexical binding resolver for program, block, function, c
 
 The distributed-source observer uses that resolution to fail closed on unbound nonstandard identifiers. It also treats unknown properties read from global-object roots as possible source capabilities. The current root analysis covers globalThis, window, self, global, top, parent, and opener, plus aliases established by simple assignments, member aliases, and object destructuring. Alias provenance is associated with the lexical binding scope so a nested parameter or local variable that shadows an alias does not inherit the outer alias's global-object status.
 
-Reflective reads are included for Reflect.get, Object.getOwnPropertyDescriptor, and related forms; global-object enumeration is covered for Object/Reflect key, value, and descriptor operations. globalThis.globalThis is recognized as another path to the global object. Re-export specifier names are treated as module grammar rather than runtime free references.
+Reflective reads are included for Reflect.get, Object.getOwnPropertyDescriptor, and related forms; global-object enumeration is covered for Object/Reflect key, value, and descriptor operations. globalThis.globalThis is recognized as another path to the global object. Re-export specifier names are treated as module grammar rather than runtime free references. A follow-up extends the bounded root grammar to classic-script top-level this, caller-controlled function receivers, new Proxy(globalThis, ...), Object.create(globalThis), object spread from a global root, and Object.assign source reads.
 
 src/core.js exposes the programmatic option trustedAmbientGlobals: string[]. The SCO handler snapshots and forwards the same reviewed policy into per-request obfuscation, and selected SCO handlers preserve the option. This is an explicit caller trust declaration for exact ambient names/property names that have been reviewed as unable to inspect original source bytes. It is needed for ordinary custom host integrations such as the appTag and hostApi fixtures. It must not be used for filesystem bridges, loaders, source getters, or opaque host capabilities.
 
 ## Reproduction and regression coverage
 
 - test/ambient-source-capability-observer.test.js covers unbound ambient identifiers, lexical shadows, nested aliases, global-object property reads, self-aliases, destructuring, reflection, enumeration, trusted names, and re-export grammar.
-- test/cross-file-identity-return.test.js runs emitted code against a preloader-backed source getter and checks that direct-object and global-object/alias/reflection access paths veto property rewriting.
+- test/cross-file-identity-return.test.js runs emitted code against a preloader-backed source getter and checks that direct-object, global-object/alias/reflection, Proxy, Object.create, object-spread, Object.assign, and caller-controlled this-receiver paths veto property rewriting.
 - test/cross-file-source-byte-reader.test.js retains positive controls for verified standard global properties and adds an unknown computed global capability veto.
 - Existing closed-record fixtures no longer read an untrusted custom HOST_OBSERVATION global in positive cases; tamper cases still exercise that bridge.
 - Statement-flow fixtures explicitly trust only their reviewed appTag and hostApi host values.
 
-The focused regression step is wired into .github/workflows/manual-transform-safety.yml.
+The focused regression step is wired into .github/workflows/manual-transform-safety.yml. The SCO handler-wide preflight now receives the same immutable trustedAmbientGlobals snapshot as the per-request compiler; otherwise safe custom-host controls were unnecessarily source-frozen.
 
 ## Validation status
 
@@ -44,6 +44,6 @@ This is a conservative preflight, not a sandbox or confidentiality proof. truste
 
 Next:
 1. obtain green Ubuntu and Windows results for the manual safety workflow, including strict JSDoc type checking;
-2. extend global-object provenance to prototype/proxy construction and Object.assign-style reads;
-3. test COO/SNO/SCO source-observation behavior independently;
+2. extend or explicitly bound additional root aliases such as Proxy.revocable, Object.setPrototypeOf, and arbitrary wrapper/parameter flows;
+3. test COO/SNO/SCO source-observation behavior independently and preserve positive private-property rewrite yield;
 4. benchmark analyzer overhead and verify runtime behavior remains within the project's compute budget.
