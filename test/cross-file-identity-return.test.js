@@ -783,3 +783,23 @@ test('external source observation permits a source-stable exported wrapper aroun
     await fs.rm(directory,{recursive:true,force:true});
   }
 });
+
+
+test('source-stable public wrapper retains private same-module object-reader yield',async()=>{
+  const state='const owner={secretField:17,otherField:5};'+
+    'function privateRead(){return owner.secretField+owner.otherField;}'+
+    'export function read(){return privateRead();}';
+  const entry='import {read} from "./state.mjs";export {read};console.log(read());';
+  const files=/** @type {import('../src/core').SourceFile[]} */ ([
+    {path:'state.mjs',sourceType:'module',code:state},
+    {path:'main.mjs',sourceType:'module',code:entry}
+  ]);
+  const output=obfuscateFiles(files,{
+    mode:'coo',seed:'source-stable-private-object-reader',
+    closedWorld:true,strings:false,identifiers:false
+  });
+  const stateFile=output.files.find(file=>file.path==='state.mjs');
+  assert.equal(stateFile?.metrics.properties,2);
+  assert.doesNotMatch(String(stateFile?.code),/secretField|otherField/u);
+  assert.equal(output.files.find(file=>file.path==='main.mjs')?.code,entry);
+});
