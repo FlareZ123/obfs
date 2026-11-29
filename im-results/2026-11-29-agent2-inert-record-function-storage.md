@@ -56,3 +56,8 @@ All non-test validation steps completed successfully in the branch full run: pro
 The latest source branch head after the test expansion is `b724a67c09e414e5029125164c9db932d29de8da`. The full validation run used an earlier head with identical `src/properties.js`; later commits only expanded the test matrix. No implementation change has been made in response to the 13 full-suite failures because they are outside the narrow new proof and require baseline comparison/owner review.
 
 Next: complete the main-branch control comparison, then send this donor to the current-main factory candidate owner and obtain adversarial review from the source-observer/property-flow owner. Keep the branch experimental; do not merge it as a release candidate.
+
+
+### Main-branch control comparison
+
+The Windows job in main-branch control run [46214293558](https://github.com/FlareZ123/obfs/actions/runs/46214293558) has completed. It reports 5,456 tests, 5,408 pass, 13 fail, and 35 skipped. The branch full run reports 5,464 tests, 5,416 pass, 13 fail, and 35 skipped. The 13 failing test names are identical between the two Windows runs; the branch adds exactly eight passing tests from this research file. Thus the implementation introduces **no additional Windows full-suite failures** in this comparison. The Ubuntu main-control job is still running at the time of this update; its exact parity remains pending.
