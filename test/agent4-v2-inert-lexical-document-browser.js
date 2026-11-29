@@ -7,7 +7,7 @@ const {promisify}=require('node:util');
 const {obfuscateFiles}=require('../src');
 
 const launch=promisify(execFile);
-/** @typedef {{name:string,source:string,observed:boolean,expectedHit:boolean}} Case */
+/** @typedef {{name:string,source:string,observed:boolean,expectedHit:boolean,expectedProperties?:number}} Case */
 const preface='function protectedFn(secretArg){return secretArg+1;}';
 /** @type {Case[]} */
 const cases=[
@@ -27,6 +27,11 @@ const cases=[
     source:'const document={title:"",value:17,flag:true};'+preface+
       'document.title=protectedFn;export function sample(){return protectedFn(41);}',
     observed:false,expectedHit:false},
+  {name:'private-local-document-record-renames-captured-payload',
+    source:'const document={title:"ready"};const payload={answer:7,addend:9};'+
+      'function protectedFn(secretArg){return secretArg+payload.answer+payload.addend;}'+
+      'document.title=protectedFn;export function sample(){return protectedFn(41);}',
+    observed:false,expectedHit:false,expectedProperties:2},
   {name:'local-record-and-real-host-document',
     source:'const document={title:"ready"};'+preface+
       'document.title=protectedFn;globalThis.document.title=protectedFn;'+
@@ -74,14 +79,15 @@ async function main(){
       path:'case.mjs',sourceType:'module',code:item.source
     }],{
       mode:'coo',seed:'agent4-v2-document-browser-'+item.name,
-      closedWorld:true,identifiers:true,properties:false,strings:false
+      closedWorld:true,identifiers:true,properties:item.expectedProperties===2,strings:false
     }).files[0];
     if(item.observed)assert.equal(result.metrics.bindings,0,
       item.name+' must still refuse native Function source observers');
     else assert.ok(result.metrics.bindings>0,
       item.name+' inert lexical record should retain obfuscation');
     resources.set('/'+item.name+'-compiled.mjs',String(result.code));
-    outputs.set(item.name,{bindings:result.metrics.bindings,expectedSource:item});
+    assert.equal(result.metrics.properties,item.expectedProperties??0,item.name+' property proof yield');
+    outputs.set(item.name,{bindings:result.metrics.bindings,properties:result.metrics.properties,expectedSource:item});
   }
   const server=http.createServer((request,response)=>{
     const pathname=new URL(request.url??'/','http://127.0.0.1').pathname;
@@ -128,7 +134,7 @@ async function main(){
         item.expectedHit?native?.inheritedSetter??'':native?.title??'',
         /function protectedFn\(secretArg\)/u,item.name);
       console.log('LEXICAL_DOCUMENT_CHROMIUM '+JSON.stringify({
-        case:item.name,bindings:outputs.get(item.name)?.bindings,native,parity:true
+        case:item.name,bindings:outputs.get(item.name)?.bindings,properties:outputs.get(item.name)?.properties,native,parity:true
       }));
       casesMatched++;
     }
