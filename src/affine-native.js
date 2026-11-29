@@ -171,18 +171,16 @@ function lowerAffineNative(source,sourceType,options) {
  * @param {Set<string>} used
  * @returns {string}
  */
-function emitCompactAffineBody(steps,parameter,entropy,used){
+function emitCompactAffineBody(steps,parameter,entropy){
   const total=steps.reduce((sum,step)=>sum+step,0);
   const mask=createHash('sha256').update(entropy).update('\0')
     .update('compact/offset').digest().readInt32LE(0);
-  let attempt=0,name='';
-  do{
-    name='_ac_'+createHash('sha256').update(entropy).update('\0')
-      .update('compact/register/'+attempt++).digest('hex').slice(0,14);
-  }while(used.has(name));
-  used.add(name);
-  return '{const '+name+'=('+parameter+'+('+mask+'));'+
-    'return ('+name+'+('+String(total-mask)+'))|0;}';
+  // Keep the seed-diversified additive shares as a literal-only expression.
+  // Their exact sum is a small integer, so an optimizing engine can fold the
+  // inner addition and leave one hot-path addition plus the final ToInt32.
+  // This is a performance optimization, not a secrecy boundary: both shares
+  // are public and an attacker can add them without executing the program.
+  return '{return ('+parameter+'+('+mask+'+('+String(total-mask)+')))|0;}';
 }
 
 
@@ -280,7 +278,7 @@ function lowerPolyvariantAffine(source,sourceType,options) {
       } while(reserved.has(slot));
       reserved.add(slot);
       const narrowed=options.compact?
-        emitCompactAffineBody(chain,normalized,derive('variant/'+index),reserved):
+        emitCompactAffineBody(chain,normalized,derive('variant/'+index)):
         '{const '+slot+'=((('+normalized+'>>'+shift+
           ')<<'+shift+')|'+index+');'+
           emitAffineBody(chain,slot,derive('variant/'+index),reserved)+'}';

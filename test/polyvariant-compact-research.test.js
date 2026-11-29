@@ -38,7 +38,7 @@ function compile(){
   assert.equal(result.files[0].metrics.polyvariantFunctions,3);
   assert.equal(result.files[0].metrics.polyvariantPaths,6);
   const code=/** @type {string} */ (result.files[0].code);
-  assert.match(code,/_ac_[0-9a-f]{14}/u,'Compact path must actually be selected');
+  assert.doesNotMatch(code,/_ac_[0-9a-f]{14}/u,'Compact hot path must not materialize a per-call temporary');
   return code;
 }
 

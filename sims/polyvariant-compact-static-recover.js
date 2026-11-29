@@ -60,23 +60,44 @@ function recoverCompact(source,names){
     for(const entry of select.cases){
       if(entry.test===null)continue;
       const body=entry.consequent;
-      if(body.length!==1||body[0].type!=='BlockStatement'||
-        body[0].body.length!==2){
+      if(body.length!==1||body[0].type!=='BlockStatement'){
         throw new Error('Unexpected public case block '+name);
       }
-      const [declarationNode,returnNode]=body[0].body;
-      const part=declarationNode.declarations?.[0];
-      const expression=part?.init;
-      const result=returnNode.argument;
-      if(declarationNode.type!=='VariableDeclaration'||returnNode.type!=='ReturnStatement'||
-        expression?.type!=='BinaryExpression'||expression.operator!=='+'||
-        expression.left?.name!==normalized||
-        result?.type!=='BinaryExpression'||result.operator!=='|'||
-        result.right?.value!==0||result.left?.type!=='BinaryExpression'||
-        result.left.operator!=='+'||result.left.left?.name!==part.id.name){
-        throw new Error('Unexpected compact arithmetic case '+name);
+      const statements=body[0].body;
+      let first,last;
+      if(statements.length===1&&statements[0].type==='ReturnStatement'){
+        // Current emitter: the two public additive shares are kept inside a
+        // literal-only subexpression so the optimizing runtime can fold them.
+        const result=statements[0].argument;
+        const add=result?.left;
+        const shares=add?.right;
+        if(result?.type!=='BinaryExpression'||result.operator!=='|'||
+          result.right?.value!==0||add?.type!=='BinaryExpression'||
+          add.operator!=='+'||add.left?.name!==normalized||
+          shares?.type!=='BinaryExpression'||shares.operator!=='+'){
+          throw new Error('Unexpected compact literal-share case '+name);
+        }
+        first=literalInt(shares.left);
+        last=literalInt(shares.right);
+      }else if(statements.length===2&&statements[0].type==='VariableDeclaration'&&
+        statements[1].type==='ReturnStatement'){
+        // Backward-compatible reader for earlier compact artifacts that used
+        // a per-call temporary register.
+        const part=statements[0].declarations?.[0];
+        const expression=part?.init;
+        const result=statements[1].argument;
+        if(expression?.type!=='BinaryExpression'||expression.operator!=='+'||
+          expression.left?.name!==normalized||
+          result?.type!=='BinaryExpression'||result.operator!=='|'||
+          result.right?.value!==0||result.left?.type!=='BinaryExpression'||
+          result.left.operator!=='+'||result.left.left?.name!==part.id.name){
+          throw new Error('Unexpected legacy compact arithmetic case '+name);
+        }
+        first=literalInt(expression.right);
+        last=literalInt(result.left.right);
+      }else{
+        throw new Error('Unexpected compact arithmetic statements '+name);
       }
-      const first=literalInt(expression.right),last=literalInt(result.left.right);
       if(first===null||last===null)throw new Error('Nonliteral public additive terms '+name);
       deltas.push((first+last)|0);
     }
