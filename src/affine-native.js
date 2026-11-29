@@ -47,7 +47,6 @@ function compileSteps(node,parameter) {
  * @param {number[]} steps
  * @param {string} parameter
  * @param {Buffer} entropy
- * @param {Set<string>} used
  * @returns {string}
  */
 function emitAffineBody(steps,parameter,entropy,used) {
