@@ -1,0 +1,89 @@
+'use strict';
+
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const {parse,observesDistributedSource}=require('../src/ast');
+
+/**
+ * @param {string} source
+ * @param {'script'|'module'|'commonjs'} [sourceType]
+ * @returns {boolean}
+ */
+function observes(source,sourceType='module') {
+  return observesDistributedSource(parse(source,sourceType));
+}
+
+test('unlisted free ambient identifiers are source-observation capabilities',()=>{
+  for(const source of [
+    'const source=ambientFilesystem.source;',
+    'function read(){return ambientFilesystem.source;}',
+    'const reader=ambientFilesystem;reader.source;',
+    'const {source}=ambientFilesystem;',
+    'ambientFilesystem();',
+    'readSource();'
+  ])assert.equal(observes(source),true,source);
+});
+
+test('nested local shadows do not hide a free ambient source capability elsewhere',()=>{
+  for(const source of [
+    'function local(ambientFilesystem){return ambientFilesystem.source;}ambientFilesystem.source;',
+    '{const ambientFilesystem={source:"local"};ambientFilesystem.source;}ambientFilesystem.source;',
+    'function local(){const ambientFilesystem={source:"local"};ambientFilesystem.source;}ambientFilesystem.source;'
+  ])assert.equal(observes(source),true,source);
+});
+
+test('lexically bound local names are not mistaken for ambient globals',()=>{
+  for(const source of [
+    'const ambientFilesystem={source:"local"};console.log(ambientFilesystem.source);',
+    'function read(ambientFilesystem){return ambientFilesystem.source;}',
+    'function read(){const ambientFilesystem={source:"local"};return ambientFilesystem.source;}',
+    'function read(){var ambientFilesystem={source:"local"};return ambientFilesystem.source;}',
+    'function read(){ {let ambientFilesystem={source:"local"};ambientFilesystem.source;}return 1;}',
+    'const read=({ambientFilesystem})=>ambientFilesystem.source;',
+    'function read({ambientFilesystem}){return ambientFilesystem.source;}',
+    'try{}catch(ambientFilesystem){ambientFilesystem.source;}',
+    'for(let ambientFilesystem of []){ambientFilesystem.source;}',
+    'class Reader{read(ambientFilesystem){return ambientFilesystem.source;}}'
+  ])assert.equal(observes(source),false,source);
+});
+
+test('global-object properties outside the standard ambient set fail closed',()=>{
+  for(const source of [
+    'globalThis.ambientFilesystem.source;',
+    'globalThis["ambientFilesystem"].source;',
+    'const key="ambientFilesystem";globalThis[key].source;',
+    'const root=globalThis;root.ambientFilesystem.source;',
+    'const root=window;root.ambientFilesystem.source;',
+    'const root=globalThis.window;root.ambientFilesystem.source;',
+    'const {window:root}=globalThis;root.ambientFilesystem.source;',
+    'const {ambientFilesystem:reader}=globalThis;reader.source;',
+    'const reader=Reflect.get(globalThis,"ambientFilesystem");reader.source;',
+    'const reader=Object.getOwnPropertyDescriptor(globalThis,"ambientFilesystem").value;reader.source;',
+    'Object.keys(globalThis);',
+    'Reflect.ownKeys(globalThis);'
+  ])assert.equal(observes(source),true,source);
+});
+
+test('lexically shadowed global-object names remain local',()=>{
+  for(const source of [
+    'const globalThis={ambientFilesystem:{source:"local"}};globalThis.ambientFilesystem.source;',
+    'function read(globalThis){return globalThis.ambientFilesystem.source;}',
+    'function read(window){return window.ambientFilesystem.source;}'
+  ])assert.equal(observes(source),false,source);
+});
+
+test('standard global properties and ordinary local object reads remain eligible',()=>{
+  for(const source of [
+    'console.log(JSON.stringify(Math.max(1,2)));',
+    'const key="Math";globalThis[key].max(1,2);',
+    'globalThis.Math.max(1,2);',
+    'globalThis.performance.now();',
+    'const state={secretField:23};console.log(state.secretField);',
+    'const key="otherGlobal";console.log(globalThis[key]);'
+  ])assert.equal(observes(source),false,source);
+});
+
+test('dynamic scope remains a source-observation veto',()=>{
+  assert.equal(observes('with(globalThis){ambientFilesystem.source;}', 'script'),true);
+  assert.equal(observes('eval("globalThis.ambientFilesystem.source");'),true);
+});
