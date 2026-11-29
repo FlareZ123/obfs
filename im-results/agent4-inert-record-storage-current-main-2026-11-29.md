@@ -14,7 +14,7 @@ The existing private-function proof admitted direct calls but rejected every non
 
 Branch: `agent4/inert-record-storage-current-main-20261129`  
 Implementation commit: `a725689bd0ec7e99b8fe47858e2154027780a241`  
-Production/test code head before this report refresh: `d7ea5e326339aa66b44e6a9653e19fb8630f1980`
+Production/test code head before this report refresh: `f9a93cf5afb7b8a3b48486c205c3480c31d79abe`
 
 The production change is confined to `src/properties.js`:
 
@@ -50,12 +50,19 @@ Initial focused runs on implementation commit `a725689bd0ec7e99b8fe47858e2154027
 - run `46246781426`: 24 pass / 2 fail on each OS. The two failures were the lexical-`document` record fixtures, which were incorrectly marked as no-yield controls. Runtime and emitted metrics showed they are positive local records; the fixtures have been restored to positive expectations.
 - run `46246784872`: all 7 prototype/setter runtime tests passed on both OSes, but strict external JSDoc failed on mode-union/source-file annotations and a stale return-type annotation in `test/bound-runtime-interception-browser.js`. The new test annotations were tightened and the existing browser-test JSDoc was corrected to match its returned object without changing runtime behavior.
 
-Exact-head focused dispatches were then queued:
-- `46248910324`: function-storage matrix at `f3da8c980c9b49bba194e3450651c4fdff9d3936`;
-- `46248913238`: prototype/setter boundary matrix at the same candidate SHA;
-- `46248916657`: baseline no-yield control at `ffcf666d720c7299085928788e518632c151a0ae`.
+The next candidate run `46249246660` passed 32/33 tests on both OSes and isolated one nested-block fixture failure. That fixture nested both the record and the payload owner inside an exported function, so it did not isolate the record-scope question. The fixture was narrowed to keep the payload and hidden function at module scope while placing only the inert record inside a block of the exported wrapper. The declaration export veto was also narrowed to the immediate `ExportNamedDeclaration`/`ExportDefaultDeclaration` parent, so a nested local declaration is not mistaken for an exported binding.
 
-The candidate branch then received a name-only correction for the global-document value-escape test (current code head `d7ea5e326339aa66b44e6a9653e19fb8630f1980`). These runs are therefore one commit behind the current candidate head; rerun the function-storage test on the exact current head and inspect all failed-job logs before drawing conclusions.
+The exact candidate head `f9a93cf5afb7b8a3b48486c205c3480c31d79abe` then passed:
+- run `46249464198`: 33 function-storage tests on Ubuntu and Windows, including strict project, external, and paired-budget JSDoc checks;
+- run `46249467828`: 7 prototype/setter boundary tests on Ubuntu and Windows, including the same strict JSDoc checks.
+
+The no-helper control passed on both OSes in run `46249130542`, confirming zero rewrites in all three modes. Thus the candidate's positive cases now have focused cross-platform evidence and a same-source baseline control.
+
+Broader validation is still running on the same candidate head:
+- full `manual-validation.yml`: run `46249553437`;
+- real Chromium `manual-browser.yml`: run `46249576664`.
+
+Do not claim full-suite or browser acceptance until both runs complete and failed-job logs are inspected if either fails.
 
 No full-suite receipt, current-main A/B, performance receipt, security-resistance claim, or release acceptance is asserted. The helper is build-time analysis; it does not itself add runtime overhead, but any new property rewrite still needs the repository's correct mode-specific CPU accounting on the actual workload.
 
@@ -63,7 +70,7 @@ No full-suite receipt, current-main A/B, performance receipt, security-resistanc
 
 ## Same-source baseline control
 
-A separate control branch, `agent4/inert-record-storage-control-20261129`, is based on current `main` without the production helper. Its commit `7739d1b6357018ec33516faaf6b37f3705a2664d` adds a one-fixture test that asserts native/emitted parity and **zero** property rewrites for the same null-prototype-record/function-storage source in COO, SCO and SNO. The candidate's corresponding positive fixture requires exactly **two** payload-field rewrites in each mode. This creates a direct baseline-versus-candidate yield comparison rather than inferring the delta from a candidate-only positive test.
+A separate control branch, `agent4/inert-record-storage-control-20261129`, is based on current `main` without the production helper. Its type-corrected commit `c312fdf51614421ab62c74f5f119060f856d60e7` adds a one-fixture test that asserts native/emitted parity and **zero** property rewrites for the same null-prototype-record/function-storage source in COO, SCO and SNO. The control passed on Ubuntu and Windows in run `46249130542`. The candidate's corresponding positive fixture requires exactly **two** payload-field rewrites in each mode. This creates a direct baseline-versus-candidate yield comparison rather than inferring the delta from a candidate-only positive test.
 
 The current-main full manual-validation baseline `46221756519` passed at `d55deb7a`. Comparing that exact baseline to the current-main base `41a729e87ad291630feace8c604af5ee8ca68b9c` found no `src/` changes; the only added test/workflow paths were `test/bound-runtime-interception-browser.js` and `.github/workflows/manual-browser.yml`. Current main's two commits after the candidate branch base are communication-only. This is useful baseline context, not an exact-head run for this donor.
 
