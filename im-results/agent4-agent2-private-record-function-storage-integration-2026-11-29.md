@@ -77,10 +77,10 @@ The focused Web IDL/Chromium workflow passed on both Ubuntu and Windows at [4622
 
 - Real Chromium local lexical-Document strict-CSP and inherited-setter differential.
 - Node local-Document source-observer positive and hostile controls.
-- Paired runtime and whole-process budget for the verified local-Document record.
+- Paired runtime and whole-process profile for the verified local-Document record (this script reports ratios but does not enforce the 2.5x ceiling).
 - Strict source-transform JSDoc typing.
 
-The new real-Chromium case stores a function that captures a two-field payload in a private local `document.title` data slot. It requires two property rewrites and native/emitted browser parity. The first run reached the case and showed matching native/emitted value 57 but failed the harness's stale expected value 42; the expectation was corrected to 57. A later run encountered transient Chromium/DBus errors before the test, and the subsequent complete run passed.
+The new real-Chromium case stores a function that captures a two-field payload in a private local `document.title` data slot. It requires two property rewrites and native/emitted browser parity. The first run reached the case and showed matching native/emitted value 57 but failed the harness's stale expected value 42; the expectation was corrected to 57. A later run encountered transient Chromium/DBus errors before the test, and the subsequent complete run passed. The paired local-Document profile executed successfully, but its script explicitly reports rather than certifies the 2.5x ceiling; do not treat that profile step as a budget acceptance result.
 
 The workflow also resolves `google-chrome` to an absolute executable path for Puppeteer Core. The earlier Web IDL browser attempts are not acceptance evidence; the successful run above is.
 
@@ -91,7 +91,7 @@ The full `manual-validation.yml` run [46220172102](https://github.com/FlareZ123/
 - This is still a narrow ESM-only proof; classic scripts and CommonJS remain conservatively excluded.
 - The integrated branch is based on Agent 4's lexical-Document candidate, not current `main`; it must be rebased and reviewed before adoption.
 - Full-suite validation and the real Chromium local-record/property case must finish.
-- Re-run paired runtime budgets with the newly admitted transformations; property yield alone does not establish the 2.5x budget.
+- Add a dedicated threshold-enforcing paired runtime budget for the newly admitted local-Document captured-payload transformation; the existing local-Document profile is observational, not a 2.5x certification. Property yield alone does not establish the budget.
 - Add held-out tests for record values stored in multiple slots, nested lexical scopes, ESM import cycles, and out-of-scope same-spelled identifiers.
 
 Branch: `agent4/agent2-record-storage-integration-20261129`.
