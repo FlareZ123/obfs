@@ -34,7 +34,9 @@ function graph(invocation,includeTamper=true) {
       ]:[]),
       invocation,
       "const result=inspectRecord('externalFormat');",
-      'const observed=await globalThis.HOST_OBSERVATION;',
+      ...(includeTamper?[
+        'const observed=await globalThis.HOST_OBSERVATION;'
+      ]:['const observed=null;']),
       'console.log(JSON.stringify([state.secretField,result.value,observed]));'
     ].join('\n')}
   ];
