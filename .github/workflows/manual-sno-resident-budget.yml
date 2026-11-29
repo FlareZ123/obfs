@@ -37,6 +37,18 @@ jobs:
         env:
           OBFS_SNO_COMPACT_RESIDENT_AUDIT_FILE: sno-resident-compact-${{ runner.os }}.json
         run: node sims/sno-resident-budget.js 13 --compact
+      - name: Real Chromium compact COO parity and CPU profile
+        if: ${{ matrix.os == 'ubuntu-latest' }}
+        env:
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: node test/polyvariant-compact-browser.js > compact-coo-browser-${{ runner.os }}.log 2>&1
+      - name: Retain compact browser CPU evidence
+        if: ${{ always() && matrix.os == 'ubuntu-latest' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: compact-coo-browser-${{ runner.os }}
+          path: compact-coo-browser-${{ runner.os }}.log
+          if-no-files-found: error
       - name: Retain raw SNO resident and compact CPU evidence
         uses: actions/upload-artifact@v4
         with:
