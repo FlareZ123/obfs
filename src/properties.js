@@ -421,9 +421,10 @@ function hasUnprovedAmbientReferences(ast) {
       opaque=true;
       return;
     }
-    if(node.type!=='Identifier'||grammarIdentifier(parent,key)||admittedAmbient(node,parent,key,ancestors))return;
+    if(node.type!=='Identifier'||grammarIdentifier(parent,key))return;
     const visible=scopes.get(node.name);
     if(visible&&[...visible].some(scope=>ancestors.includes(scope)))return;
+    if(admittedAmbient(node,parent,key,ancestors))return;
     opaque=true;
   });
   return opaque;
