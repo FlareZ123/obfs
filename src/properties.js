@@ -395,7 +395,8 @@ function collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,i
     const declaration=parents.get(declarator);
     if(declaration?.type!=='VariableDeclaration'||declaration.kind!=='const'||
        declarator.id.type!=='Identifier'||
-       declarationUse.ancestors.some(ancestor=>/^Export/.test(ancestor.type)))continue;
+       (parents.get(declaration)?.type==='ExportNamedDeclaration'||
+        parents.get(declaration)?.type==='ExportDefaultDeclaration'))continue;
     const scope=scopes.get(name);
     if(!scope)continue;
     const init=declarator.init;
