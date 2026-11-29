@@ -102,9 +102,9 @@ async function main(){
       'the browser must intercept the bound source-stable wrapper target');
     assert.deepEqual(protectedResult.sources,native.sources,
       'the intercepted bound target source remains byte-identical');
-    assert.ok(!protectedResult.sources.some(text=>/owner\\.|_p[0-9a-f]{10}/u.test(text)),
+    assert.ok(!protectedResult.sources.some(text=>/owner\.|_p[0-9a-f]{10}/u.test(text)),
       'the intercepted wrapper must not expose private helper property reads');
-    assert.match(protectedCode,/_p[0-9a-f]{10}/u.test(protectedCode)?/_p[0-9a-f]{10}/u:/a/u,
+    assert.match(protectedCode,/_p[0-9a-f]{10}/u,
       'the private helper still contains real property rewrites');
     const result={
       browser:'Chromium',
