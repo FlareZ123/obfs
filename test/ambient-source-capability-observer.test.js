@@ -219,3 +219,16 @@ test('dynamic scope remains a source-observation veto',()=>{
   assert.equal(observes('with(globalThis){ambientFilesystem.source;}', 'script'),true);
   assert.equal(observes('eval("globalThis.ambientFilesystem.source");'),true);
 });
+
+
+test('string-valued browser timers and same-origin window.open are source readers',()=>{
+  const probes=[
+    'setTimeout("fetch(\\"./state.mjs\\").then(response=>response.text())",0);',
+    'setInterval("fetch(\\"./state.mjs\\").then(response=>response.text())",1000);',
+    'const later=setTimeout;later("fetch(\\"./state.mjs\\").then(response=>response.text())",0);',
+    'window.open("./state.mjs").document.body.textContent;',
+    'const openSource=window.open;openSource("./state.mjs").document.body.textContent;',
+    'event.source.document.body.textContent;'
+  ];
+  for(const source of probes)assert.equal(observes(source),true,source);
+});
