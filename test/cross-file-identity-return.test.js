@@ -205,7 +205,11 @@ test('global-object and alias access to an ambient source getter veto property r
     ['Object.assign','const copy=Object.assign({},globalThis);const source=copy.ambientFilesystem.source;'],
     ['aliased Object.assign','const assign=Object.assign;const copy=assign({},globalThis);const source=copy.ambientFilesystem.source;'],
     ['caller-controlled this receiver','function read(){return this.ambientFilesystem.source;}'+
-      'const source=read.call(globalThis);']
+      'const source=read.call(globalThis);'],
+    ['document host-object getter','const source=document.ambientFilesystem.source;'],
+    ['same-origin window.open','const source=window.open("./state.mjs").document.body.textContent;'],
+    ['MessageEvent source window','const source=event.source.document.body.textContent;'],
+    ['string timer source fetch','setTimeout("globalThis.capturedSource=fetch(\'./state.mjs\').then(response=>response.text())",0);const source=await globalThis.capturedSource;']
   ];
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-global-object-ambient-getter-'));
   try {
@@ -213,7 +217,12 @@ test('global-object and alias access to an ambient source getter veto property r
       'import fs from "node:fs";'+
       'Object.defineProperty(globalThis,"ambientFilesystem",{configurable:true,enumerable:true,get(){return {'+
       'get source(){return fs.readFileSync(new URL("./state.mjs",import.meta.url),"utf8");}'+
-      '};}});');
+      '};}});'+
+      'Object.defineProperty(globalThis,"document",{configurable:true,value:{get ambientFilesystem(){return globalThis.ambientFilesystem;}}});'+
+      'globalThis.window={open(url){return {document:{body:{textContent:fs.readFileSync(new URL(url,import.meta.url),"utf8")}}}}};'+
+      'globalThis.event={source:{document:{body:{textContent:fs.readFileSync(new URL("./state.mjs",import.meta.url),"utf8")}}}};'+
+      'globalThis.fetch=async url=>({text:async()=>fs.readFileSync(new URL(url,import.meta.url),"utf8")});'+
+      'globalThis.setTimeout=callback=>typeof callback==="string"?Function(callback)():callback();');
     /** @param {import('../src/core').SourceFile[]} sources */
     async function execute(sources) {
       for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
