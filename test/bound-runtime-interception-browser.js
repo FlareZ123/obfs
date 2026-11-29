@@ -41,6 +41,7 @@ function bootstrap(){
  * @returns {Promise<{browser:string,protectedKeys:number,capturedFunctions:number}>}
  */
 async function main(){
+  // Bind only the source-stable public wrapper; never bind or export privateRead.
   const source='const owner={secretField:7,otherField:11};'+
     'const privateRead=(privateFirst,privateSecond)=>{'+
     'return ((privateFirst+owner.secretField)^owner.otherField)+privateSecond;};'+
