@@ -337,6 +337,7 @@ function collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,i
       use.parent?.type==='VariableDeclarator'&&use.parent.id===use.node);
     if(!declarationUse)continue;
     const declarator=declarationUse.parent;
+    if(!declarator)continue;
     const declaration=parents.get(declarator);
     if(declaration?.type!=='VariableDeclaration'||declaration.kind!=='const'||
        declarator.id.type!=='Identifier'||
