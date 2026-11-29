@@ -127,3 +127,44 @@ test('generator function expression is outside synchronous identity proof',async
   await check('export const identity=function*(x){return x;};',
     'import {state} from "./state.mjs";import {identity} from "./util.mjs";const v=identity(state).next().value;console.log(v.secretField);',0);
 });
+
+test('direct exported-object proof refuses an unlisted ambient source getter',async()=>{
+  const state='export const state={secretField:23};';
+  const main='import {state} from "./state.mjs";'+
+    'const source=ambientFilesystem.source;'+
+    'console.log(JSON.stringify([source.includes("secretField"),state.secretField]));';
+  const files=/** @type {import('../src/core').SourceFile[]} */([
+    {path:'state.mjs',sourceType:'module',code:state},
+    {path:'main.mjs',sourceType:'module',code:main}
+  ]);
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-direct-object-ambient-getter-'));
+  try {
+    await atomicWrite(path.join(dir,'host.mjs'),
+      'import fs from "node:fs";'+
+      'Object.defineProperty(globalThis,"ambientFilesystem",{value:{'+
+      'get source(){return fs.readFileSync(new URL("./state.mjs",import.meta.url),"utf8");}'+
+      '}});');
+    /** @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
+    async function execute(sources){
+      for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
+      const result=spawnSync(process.execPath,['--import','./host.mjs','./main.mjs'],{
+        cwd:dir,encoding:'utf8'
+      });
+      assert.equal(result.status,0,result.stderr);
+      return result.stdout;
+    }
+    const baseline=await execute(files);
+    const output=obfuscateFiles(files,{
+      mode:'coo',seed:'agent10-direct-object-ambient-getter',
+      closedWorld:true,strings:false,identifiers:false
+    });
+    const emitted=await execute(output.files);
+    assert.equal(emitted,baseline,
+      'Direct-object property proof must preserve host getter source observations; '+
+      'crossFile.properties='+output.crossFile.properties);
+    assert.equal(output.crossFile.properties,0,
+      'An unproved ambient source getter must cancel the direct-object rename');
+  } finally {
+    await fs.rm(dir,{recursive:true,force:true});
+  }
+});
