@@ -803,3 +803,42 @@ test('source-stable public wrapper retains private same-module object-reader yie
   assert.doesNotMatch(String(stateFile?.code),/secretField|otherField/u);
   assert.equal(output.files.find(file=>file.path==='main.mjs')?.code,entry);
 });
+
+
+test('closed-world internal exported reader can rename its private factory owner',async()=>{
+  const state='function make(){return {secretField:17,otherField:5};}'+
+    'const owner=make();'+
+    'export function read(){return owner.secretField+owner.otherField;}';
+  const entry='import {read} from "./state.mjs";console.log(read());';
+  const files=/** @type {import('../src/core').SourceFile[]} */ ([
+    {path:'state.mjs',sourceType:'module',code:state},
+    {path:'entry.mjs',sourceType:'module',code:entry}
+  ]);
+  const output=obfuscateFiles(files,{
+    mode:'coo',seed:'closed-world-internal-exported-reader',
+    closedWorld:true,strings:false,identifiers:false
+  });
+  const stateFile=output.files.find(file=>file.path==='state.mjs');
+  assert.equal(stateFile?.metrics.objects,1);
+  assert.equal(stateFile?.metrics.properties,2);
+  assert.doesNotMatch(String(stateFile?.code),/secretField|otherField/u);
+  assert.equal(output.files.find(file=>file.path==='entry.mjs')?.code,entry);
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-internal-exported-reader-'));
+  try {
+    /** @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
+    async function execute(sources) {
+      const root=path.join(directory,String(Math.random()));
+      await fs.mkdir(root,{recursive:true});
+      for(const file of sources)await atomicWrite(path.join(root,file.path),file.code);
+      const result=spawnSync(process.execPath,[path.join(root,'entry.mjs')],{
+        encoding:'utf8',timeout:7000
+      });
+      assert.equal(result.status,0,result.stderr);
+      return result.stdout;
+    }
+    assert.equal(await execute(files),'22\n');
+    assert.equal(await execute(output.files),'22\n');
+  } finally {
+    await fs.rm(directory,{recursive:true,force:true});
+  }
+});
