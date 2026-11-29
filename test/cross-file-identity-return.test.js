@@ -7,6 +7,8 @@ const os=require('node:os');
 const path=require('node:path');
 const {spawnSync}=require('node:child_process');
 const {obfuscateFiles}=require('../src');
+const {parse}=require('../src/ast');
+const {hasUnprovedAmbientReferences}=require('../src/properties');
 const {atomicWrite}=require('../src/atomic');
 
 /**
@@ -126,4 +128,99 @@ test('immutable exported block-body arrow identity forwards object alias',async(
 test('generator function expression is outside synchronous identity proof',async()=>{
   await check('export const identity=function*(x){return x;};',
     'import {state} from "./state.mjs";import {identity} from "./util.mjs";const v=identity(state).next().value;console.log(v.secretField);',0);
+});
+
+test('ambient-capability proof resolves lexical bindings and rejects opaque globals',()=>{
+  const safe=parse(
+    'function read({value}){const local=value;return local;}'+
+    'console.log(JSON.stringify(read({value:1})));','module');
+  assert.equal(hasUnprovedAmbientReferences(safe),false);
+  const shadowed=parse(
+    '{const ambientFilesystem={};}const source=ambientFilesystem.source;','module');
+  assert.equal(hasUnprovedAmbientReferences(shadowed),true);
+  const globalRoot=parse('const source=globalThis.ambientFilesystem.source;','module');
+  assert.equal(hasUnprovedAmbientReferences(globalRoot),true);
+  const dynamicThis=parse('function read(){return this.ambientFilesystem.source;}','module');
+  assert.equal(hasUnprovedAmbientReferences(dynamicThis),true);
+});
+
+test('direct exported-object proof refuses an unlisted ambient source getter',async()=>{
+  const state='export const state={secretField:23};';
+  const main='import {state} from "./state.mjs";'+
+    'const key="secret"+"Field";'+
+    'const source=ambientFilesystem.source;'+
+    'console.log(JSON.stringify([source.includes(key),state.secretField]));';
+  const files=/** @type {import('../src/core').SourceFile[]} */([
+    {path:'state.mjs',sourceType:'module',code:state},
+    {path:'main.mjs',sourceType:'module',code:main}
+  ]);
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-direct-object-ambient-getter-'));
+  try {
+    await atomicWrite(path.join(dir,'host.mjs'),
+      'import fs from "node:fs";'+
+      'Object.defineProperty(globalThis,"ambientFilesystem",{value:{'+
+      'get source(){return fs.readFileSync(new URL("./state.mjs",import.meta.url),"utf8");}'+
+      '}});');
+    /** @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
+    async function execute(sources){
+      for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
+      const result=spawnSync(process.execPath,['--import','./host.mjs','./main.mjs'],{
+        cwd:dir,encoding:'utf8'
+      });
+      assert.equal(result.status,0,result.stderr);
+      return result.stdout;
+    }
+    const baseline=await execute(files);
+    const output=obfuscateFiles(files,{
+      mode:'coo',seed:'agent10-direct-object-ambient-getter-fixed',
+      closedWorld:true,strings:false,identifiers:false
+    });
+    const emitted=await execute(output.files);
+    assert.equal(output.crossFile.properties,0,
+      'An unproved ambient getter must cancel the direct-object rename');
+    assert.equal(emitted,baseline,
+      'Direct-object property proof must preserve host getter source observations');
+  } finally {
+    await fs.rm(dir,{recursive:true,force:true});
+  }
+});
+
+test('local property proof refuses an unlisted ambient getter of its own source',async()=>{
+  const main='const state={secretField:29};'+
+    'const key="secret"+"Field";'+
+    'const source=ambientFilesystem.source;'+
+    'console.log(JSON.stringify([source.includes(key),state.secretField]));';
+  const files=/** @type {import('../src/core').SourceFile[]} */([
+    {path:'main.mjs',sourceType:'module',code:main}
+  ]);
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-local-ambient-getter-'));
+  try {
+    await atomicWrite(path.join(dir,'host.mjs'),
+      'import fs from "node:fs";'+
+      'Object.defineProperty(globalThis,"ambientFilesystem",{value:{'+
+      'get source(){return fs.readFileSync(new URL("./main.mjs",import.meta.url),"utf8");}'+
+      '}});');
+    /** @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
+    async function execute(sources){
+      for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
+      const result=spawnSync(process.execPath,['--import','./host.mjs','./main.mjs'],{
+        cwd:dir,encoding:'utf8'
+      });
+      assert.equal(result.status,0,result.stderr);
+      return result.stdout;
+    }
+    const baseline=await execute(files);
+    const output=obfuscateFiles(files,{
+      mode:'coo',seed:'agent10-local-ambient-getter-fixed',
+      closedWorld:true,strings:false,identifiers:false
+    });
+    const emitted=await execute(output.files);
+    const mainOutput=output.files.find(file=>file.path==='main.mjs');
+    assert.equal(mainOutput?.metrics.properties,0,
+      'An unproved ambient getter must cancel local property renaming');
+    assert.equal(emitted,baseline,
+      'Local property proof must preserve host getter source observations');
+  } finally {
+    await fs.rm(dir,{recursive:true,force:true});
+  }
 });
