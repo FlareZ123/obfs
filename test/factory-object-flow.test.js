@@ -181,7 +181,10 @@ test('generated factory sample is byte exact and static labels remain reversible
   assert.equal(run(attacked.files[0].code),run(original));
 });
 
-test('private ESM factory keeps exported reader source stable while renaming its private helper',async()=>{
+/** @type {('coo'|'sno'|'sco')[]} */
+const factoryReaderModes=['coo','sno','sco'];
+
+test('private ESM factory keeps exported reader source stable while renaming its private helper in all modes',async()=>{
   const input=[
     {path:'state.mjs',sourceType:'module',code:
       'function make(){return {secretField:17,otherField:5};}const owner=make();'+
@@ -190,16 +193,6 @@ test('private ESM factory keeps exported reader source stable while renaming its
     {path:'entry.mjs',sourceType:'module',code:
       'import {read} from "./state.mjs";console.log(read());'}
   ];
-  const transformed=obfuscateFiles(input,{
-    mode:'coo',closedWorld:true,seed:'factory-cross-module-run',
-    identifiers:false,strings:false
-  });
-  assert.equal(transformed.files[0].metrics.objects,1);
-  assert.equal(transformed.files[0].metrics.properties,2);
-  assert.doesNotMatch(transformed.files[0].code,/secretField|otherField/u);
-  assert.equal(transformed.files[1].code,input[1].code,
-    'the declared public entry remains source-identical');
-
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-factory-'));
   try {
     /** @param {string} root @param {typeof input | ReturnType<typeof obfuscateFiles>['files']} files */
@@ -223,20 +216,31 @@ test('private ESM factory keeps exported reader source stable while renaming its
       return namespace.read;
     }
     const originalRoot=path.join(directory,'original');
-    const protectedRoot=path.join(directory,'protected');
     assert.equal(await execute(originalRoot,input),'22');
-    assert.equal(await execute(protectedRoot,transformed.files),'22');
     const nativeRead=await loadRead(originalRoot,input);
-    const protectedRead=await loadRead(protectedRoot,transformed.files);
-    assert.equal(protectedRead(),nativeRead());
-    assert.equal(protectedRead.toString(),nativeRead.toString(),
-      'the exported callable source is exactly preserved');
+    for(const mode of factoryReaderModes){
+      const transformed=obfuscateFiles(input,{
+        mode,closedWorld:true,seed:'factory-cross-module-'+mode,
+        identifiers:false,strings:false
+      });
+      assert.equal(transformed.files[0].metrics.objects,1,mode);
+      assert.equal(transformed.files[0].metrics.properties,2,mode);
+      assert.doesNotMatch(transformed.files[0].code,/secretField|otherField/u,mode);
+      assert.equal(transformed.files[1].code,input[1].code,
+        mode+': the declared public entry remains source-identical');
+      const protectedRoot=path.join(directory,mode);
+      assert.equal(await execute(protectedRoot,transformed.files),'22',mode);
+      const protectedRead=await loadRead(protectedRoot,transformed.files);
+      assert.equal(protectedRead(),nativeRead(),mode);
+      assert.equal(protectedRead.toString(),nativeRead.toString(),
+        mode+': the exported callable source is exactly preserved');
+    }
   }finally{
     await fs.rm(directory,{recursive:true,force:true});
   }
 });
 
-test('direct exported factory closure reader remains source-identical and unrenamed',()=>{
+test('direct exported factory closure reader remains source-identical and unrenamed in all modes',()=>{
   const input=[
     {path:'state.mjs',sourceType:'module',code:
       'function make(){return {secretField:17,otherField:5};}const owner=make();'+
@@ -244,14 +248,16 @@ test('direct exported factory closure reader remains source-identical and unrena
     {path:'entry.mjs',sourceType:'module',code:
       'import {read} from "./state.mjs";console.log(read());'}
   ];
-  const transformed=obfuscateFiles(input,{
-    mode:'coo',closedWorld:true,seed:'factory-cross-module-direct-export',
-    identifiers:false,strings:false
-  });
-  assert.equal(transformed.files[0].metrics.objects,0);
-  assert.equal(transformed.files[0].metrics.properties,0);
-  assert.equal(transformed.files[0].code,input[0].code,
-    'field reads inside an exported closure are source-observable');
-  assert.equal(transformed.files[1].code,input[1].code);
+  for(const mode of factoryReaderModes){
+    const transformed=obfuscateFiles(input,{
+      mode,closedWorld:true,seed:'factory-cross-module-direct-export-'+mode,
+      identifiers:false,strings:false
+    });
+    assert.equal(transformed.files[0].metrics.objects,0,mode);
+    assert.equal(transformed.files[0].metrics.properties,0,mode);
+    assert.equal(transformed.files[0].code,input[0].code,
+      mode+': field reads inside an exported closure are source-observable');
+    assert.equal(transformed.files[1].code,input[1].code,mode);
+  }
 });
 
