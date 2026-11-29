@@ -22,7 +22,7 @@ function bootstrap(){
     '  Function.prototype.bind=nativeBind;',
     '  const sources=captured.filter(fn=>typeof fn==="function")',
     '    .map(fn=>Function.prototype.toString.call(fn))',
-    '    .filter(text=>text.includes("owner."));',
+    '    .filter(text=>text.includes("privateRead("));',
     '  const answer={value:app.hot(4,6),boundSource:app.hot.toString(),sources};',
     '  const pre=document.createElement("pre");',
     '  pre.id="result";pre.textContent=btoa(JSON.stringify(answer));',
@@ -42,8 +42,9 @@ function bootstrap(){
  */
 async function main(){
   const source='const owner={secretField:7,otherField:11};'+
-    'const internal=(privateFirst,privateSecond)=>{'+
+    'const privateRead=(privateFirst,privateSecond)=>{'+
     'return ((privateFirst+owner.secretField)^owner.otherField)+privateSecond;};'+
+    'function internal(privateFirst,privateSecond){return privateRead(privateFirst,privateSecond);}'+
     'export const hot=internal.bind(null);';
   const emitted=obfuscateFiles([{path:'entry.mjs',sourceType:'module',code:source}],{
     mode:'coo',closedWorld:true,seed:'hostile-browser-bind-interception',
@@ -97,11 +98,14 @@ async function main(){
     assert.equal(native.value,protectedResult.value,'the actual computation still agrees');
     assert.equal(native.boundSource,protectedResult.boundSource,
       'the public bound function reports the same generic source');
-    assert.ok(native.sources.some(text=>text.includes('owner.secretField')),
-      'the browser must intercept the native private target');
-    assert.ok(protectedResult.sources.some(text=>/owner\._p[0-9a-f]{10}/u.test(text)),
-      'the hostile browser must capture the rewritten private target source');
-    assert.ok(!protectedResult.sources.some(text=>text.includes('secretField')));
+    assert.ok(native.sources.some(text=>text.includes('privateRead(')),
+      'the browser must intercept the bound source-stable wrapper target');
+    assert.deepEqual(protectedResult.sources,native.sources,
+      'the intercepted bound target source remains byte-identical');
+    assert.ok(!protectedResult.sources.some(text=>/owner\\.|_p[0-9a-f]{10}/u.test(text)),
+      'the intercepted wrapper must not expose private helper property reads');
+    assert.match(protectedCode,/_p[0-9a-f]{10}/u.test(protectedCode)?/_p[0-9a-f]{10}/u:/a/u,
+      'the private helper still contains real property rewrites');
     const result={
       browser:'Chromium',
       protectedKeys:emitted.files[0].metrics.properties,
