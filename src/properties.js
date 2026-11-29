@@ -331,6 +331,12 @@ function collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,i
   if(cached)return cached;
   /** @type {Set<AstNode>} */
   const storageValues=new Set();
+  // Top-level lexical bindings in classic scripts can be shared by sibling
+  // script tags; only ESM provides the module-private environment proved here.
+  if(ast.sourceType!=='module') {
+    privateRecordFunctionStorageCache.set(ast,storageValues);
+    return storageValues;
+  }
   for(const [name,uses] of identifierUses) {
     if(bindings.get(name)!==1)continue;
     const declarationUse=uses.find(use=>
