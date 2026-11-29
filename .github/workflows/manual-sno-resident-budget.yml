@@ -2,6 +2,12 @@ name: Manual SNO post-init resident compute audit
 
 on:
   workflow_dispatch:
+    inputs:
+      rounds:
+        description: Paired resident sample count (1-100)
+        required: false
+        default: 13
+        type: number
 
 permissions:
   contents: read
@@ -13,7 +19,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,14 +35,14 @@ jobs:
         run: node sims/polyvariant-compact-fuzz.js 384
       - name: Real transformed-work, digest refusal and resident differential
         run: node --test test/sno-resident-budget.test.js
-      - name: Source-pinned 13-pair post-initialization work profile
+      - name: Source-pinned ${{ inputs.rounds }}-pair post-initialization work profile
         env:
           OBFS_SNO_RESIDENT_AUDIT_FILE: sno-resident-${{ runner.os }}.json
-        run: node sims/sno-resident-budget.js 13
-      - name: Source-pinned 13-pair compact critical-path comparison
+        run: node sims/sno-resident-budget.js ${{ inputs.rounds }}
+      - name: Source-pinned ${{ inputs.rounds }}-pair compact critical-path comparison
         env:
           OBFS_SNO_COMPACT_RESIDENT_AUDIT_FILE: sno-resident-compact-${{ runner.os }}.json
-        run: node sims/sno-resident-budget.js 13 --compact
+        run: node sims/sno-resident-budget.js ${{ inputs.rounds }} --compact
       - name: Real Chromium compact COO parity and CPU profile
         if: ${{ matrix.os == 'ubuntu-latest' }}
         env:
