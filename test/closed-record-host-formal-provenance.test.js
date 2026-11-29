@@ -117,7 +117,8 @@ test('unrelated formal destructuring keeps actual owner-field transformation',as
     "function probe({['UNRELATED_FIXTURE']:x}){void x;}probe(globalThis);");
   const compiled=obfuscateFiles(original,{
     mode:'coo',closedWorld:true,seed:'host-formal/unrelated',
-    identifiers:false,strings:false,properties:true
+    identifiers:false,strings:false,properties:true,
+    trustedAmbientGlobals:['UNRELATED_FIXTURE']
   });
   assert.equal(compiled.crossFile.properties,1,
     'A proven unrelated host field read should retain one protected rewrite');
@@ -175,7 +176,8 @@ test('aliased function reading an unrelated host field preserves nonvacuous rena
     "const read=({['UNRELATED_FIXTURE']:x})=>x;const alias=read;void alias(globalThis);");
   const compiled=obfuscateFiles(original,{
     mode:'coo',closedWorld:true,seed:'host-formal-alias/benign',
-    identifiers:false,strings:false,properties:true
+    identifiers:false,strings:false,properties:true,
+    trustedAmbientGlobals:['UNRELATED_FIXTURE']
   });
   assert.equal(compiled.crossFile.properties,1,
     'A benign aliased function must not force full-graph refusal');
