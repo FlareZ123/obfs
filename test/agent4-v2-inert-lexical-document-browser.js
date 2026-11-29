@@ -7,7 +7,7 @@ const {promisify}=require('node:util');
 const {obfuscateFiles}=require('../src');
 
 const launch=promisify(execFile);
-/** @typedef {{name:string,source:string,observed:boolean,expectedHit:boolean,expectedProperties?:number}} Case */
+/** @typedef {{name:string,source:string,observed:boolean,expectedHit:boolean,expectedProperties?:number,expectedValue?:number}} Case */
 const preface='function protectedFn(secretArg){return secretArg+1;}';
 /** @type {Case[]} */
 const cases=[
@@ -31,7 +31,7 @@ const cases=[
     source:'const document={title:"ready"};const payload={answer:7,addend:9};'+
       'function protectedFn(secretArg){return secretArg+payload.answer+payload.addend;}'+
       'document.title=protectedFn;export function sample(){return protectedFn(41);}',
-    observed:false,expectedHit:false,expectedProperties:2},
+    observed:false,expectedHit:false,expectedProperties:2,expectedValue:57},
   {name:'local-record-and-real-host-document',
     source:'const document={title:"ready"};'+preface+
       'document.title=protectedFn;globalThis.document.title=protectedFn;'+
@@ -127,7 +127,7 @@ async function main(){
         if(variant==='native')native=result;
         else assert.deepEqual(result,native,item.name+' source/native browser mismatch');
       }
-      assert.equal(native?.value,42,item.name);
+      assert.equal(native?.value,item.expectedValue??42,item.name);
       assert.equal(native?.inheritedSetter.length>0,item.expectedHit,item.name);
       assert.equal(native?.title==='browser-host-title',item.expectedHit||!item.observed,item.name);
       if(item.observed)assert.match(
