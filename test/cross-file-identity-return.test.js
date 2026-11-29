@@ -706,7 +706,7 @@ test('an untracked importer can observe internal factory source outside the clos
     }
     const nativeRoot=path.join(directory,'native');
     await write(nativeRoot,files);
-    const nativeNamespace=await import(pathToFileURL(path.join(nativeRoot,'main.mjs')).href);
+    const nativeNamespace=await import(pathToFileURL(path.join(nativeRoot,'state.mjs')).href);
     const nativeSource=Function.prototype.toString.call(nativeNamespace.makeState);
     assert.match(nativeSource,/secretField/u);
     assert.match(nativeSource,/otherField/u);
@@ -719,7 +719,7 @@ test('an untracked importer can observe internal factory source outside the clos
       assert.equal(output.crossFile.properties,2,mode);
       const emittedRoot=path.join(directory,mode);
       await write(emittedRoot,output.files);
-      const emittedNamespace=await import(pathToFileURL(path.join(emittedRoot,'main.mjs')).href);
+      const emittedNamespace=await import(pathToFileURL(path.join(emittedRoot,'state.mjs')).href);
       const emittedSource=Function.prototype.toString.call(emittedNamespace.makeState);
       assert.notEqual(emittedSource,nativeSource,
         mode+': an external importer can observe the rewritten exported factory body');
@@ -759,7 +759,7 @@ test('external source observation permits a source-stable exported wrapper aroun
     }
     const nativeRoot=path.join(directory,'native');
     await write(nativeRoot,files);
-    const nativeNamespace=await import(pathToFileURL(path.join(nativeRoot,'state.mjs')).href);
+    const nativeNamespace=await import(pathToFileURL(path.join(nativeRoot,'main.mjs')).href);
     const nativeSource=Function.prototype.toString.call(nativeNamespace.read);
     assert.equal(await execute(nativeRoot),'22\n');
     for(const mode of ['coo','sno','sco']) {
@@ -774,7 +774,7 @@ test('external source observation permits a source-stable exported wrapper aroun
       assert.doesNotMatch(String(stateFile.code),/secretField|otherField/u,mode);
       const emittedRoot=path.join(directory,mode);
       await write(emittedRoot,output.files);
-      const emittedNamespace=await import(pathToFileURL(path.join(emittedRoot,'state.mjs')).href);
+      const emittedNamespace=await import(pathToFileURL(path.join(emittedRoot,'main.mjs')).href);
       assert.equal(Function.prototype.toString.call(emittedNamespace.read),nativeSource,
         mode+': exported wrapper source is unchanged');
       assert.equal(await execute(emittedRoot),'22\n',mode);
