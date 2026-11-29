@@ -77,7 +77,7 @@ Run 25 dispatched the same manual workflow with `rounds=51`:
 - Workflow: https://github.com/FlareZ123/obfs/actions/runs/46208916299
 - Tested source commit: `b11e4d2c271fa31d7d60305a69a12f70710c6024`
 - Node `v22.23.4`, Linux + Windows, 51 paired samples per profile.
-- Artifacts: Linux `15289006362`, Windows `15289505359`, Chrome log `15289335559`.
+- Artifacts: Linux `15289006362` (`sha256:fdea768cb2555deb4e8f71c8990ee09fed85933b0e3024b76fd0963fdea88bfe`), Windows `15289505359` (`sha256:5b986340de8e1a4f8cec05634dbc4527866a5dff06326d2914f0549aa452cb71`), Chrome log `15289335559` (`sha256:c7fc7dd0ce8ffca9561b65b142d1def59350ae83107248f3c3a4a3b8cf475e86`).
 
 | Platform | Application CPU ratios (1 / 50 / 1k / 10k events) | Leaf 200m ratio / strict CPU-wall | Leaf 400m ratio / strict CPU-wall | 400m upper median bound | 400m aggregate CPU ratio |
 |---|---|---:|---:|---:|---:|
