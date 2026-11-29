@@ -3379,7 +3379,8 @@ function renameCrossFileProperties(files,seed) {
         const specifier=statement.source.value;
         if(!specifier.startsWith('.')) {
           if(specifier.startsWith('/')||specifier.includes('\\')||
-             /^[a-z][a-z0-9+.-]*:/i.test(specifier))graphPathsCanonical=false;
+             /^(?:file|https?|data):/i.test(specifier)||
+             !specifier.startsWith('node:'))graphPathsCanonical=false;
           continue;
         }
         const origin=resolveImport(importerName,specifier);
