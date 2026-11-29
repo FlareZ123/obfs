@@ -171,7 +171,7 @@ function executeModuleGraph(files){
     for(const file of files)fs.writeFileSync(path.join(dir,file.path),file.code);
     fs.writeFileSync(path.join(dir,'runner.mjs'),[
       'await import("./a.mjs");',
-      'process.stdout.write(JSON.stringify({answer:globalThis.answer,before:globalThis.before})+"\\\\n");'
+      'process.stdout.write(JSON.stringify({answer:globalThis.answer,before:globalThis.before})+"\\n");'
     ].join('\n'));
     const result=spawnSync(process.execPath,[path.join(dir,'runner.mjs')],{
       cwd:dir,encoding:'utf8',timeout:15000
@@ -213,6 +213,7 @@ test('private inert record survives side-effect-only ESM import cycle',()=>{
   })));
   assert.deepEqual(emitted,baseline);
   const entry=output.files.find(file=>file.path==='a.mjs');
+  assert.ok(entry);
   assert.ok(entry.metrics.properties>=2,
     'the unexported local record must not block the closed payload owner proof');
 });
