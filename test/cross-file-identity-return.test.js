@@ -610,3 +610,37 @@ test('factory proof refuses an exported factory whose binding can be replaced by
     'const value=makeState();console.log(value.secretField+value.otherField);';
   await checkFactory(factory,main,0);
 });
+
+test('factory proof refuses a case-folded import alias to an in-group exporter',async()=>{
+  const files=/** @type {import('../src/core').SourceFile[]} */([
+    {path:'state.mjs',sourceType:'module',
+      code:'export function makeState(){return {secretField:17};}'},
+    {path:'canonical.mjs',sourceType:'module',
+      code:'import {makeState} from "./state.mjs";console.log(makeState().secretField);'},
+    {path:'case-alias.mjs',sourceType:'module',
+      code:'import {makeState} from "./STATE.mjs";console.log(makeState().secretField);'},
+    {path:'entry.mjs',sourceType:'module',
+      code:'import "./canonical.mjs";import "./case-alias.mjs";'}
+  ]);
+  const output=obfuscateFiles(files,{
+    mode:'coo',seed:'factory-case-folded-import-alias',
+    closedWorld:true,strings:false,identifiers:false
+  });
+  if(process.platform==='win32'){
+    const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-case-folded-factory-'));
+    try{
+      /** @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
+      async function execute(sources){
+        for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
+        const result=spawnSync(process.execPath,[path.join(dir,'entry.mjs')],{encoding:'utf8'});
+        assert.equal(result.status,0,result.stderr);
+        return result.stdout;
+      }
+      const baseline=await execute(files);
+      assert.equal(await execute(output.files),baseline,
+        'A case-folded importer must not retain stale property names');
+    }finally{await fs.rm(dir,{recursive:true,force:true});}
+  }
+  assert.equal(output.crossFile.properties,0,
+    'Portable path aliases must not be omitted from the closed-world importer inventory');
+});
