@@ -162,6 +162,8 @@ test('classic scripts never inherit isolated ESM document proof',()=>{
 });
 
 test('unproved imported ESM module cannot bypass local Document TDZ',()=>{
-  const source='import "./first.mjs";const document={title:""};document.title=function protectedFn(secretArg){return secretArg;};';
+  // A static import alone cannot access this module's unexported lexical
+  // binding. Add an export to exercise the conservative import-cycle/TDZ case.
+  const source='import "./first.mjs";const document={title:""};document.title=function protectedFn(secretArg){return secretArg;};export const cycleVisible=1;';
   assert.equal(observesFunctionSource(parse(source,'module')),true);
 });
