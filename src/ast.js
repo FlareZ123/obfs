@@ -3486,6 +3486,8 @@ const knownAmbientIdentifiers=new Set([
  * @param {AstNode} ast
  * @returns {{
  *   isBound:(name:string,ancestors:AstNode[])=>boolean,
+ *   resolveBinding:(name:string,ancestors:AstNode[])=>AstNode|null,
+ *   declarationScope:(kind:string,ancestors:AstNode[])=>AstNode,
  *   isReference:(node:AstNode,parent:AstNode|null,key:string|null)=>boolean
  * }}
  */
@@ -3613,13 +3615,29 @@ function createLexicalBindingResolver(ast) {
    * @param {AstNode[]} ancestors
    * @returns {boolean}
    */
-  function isBound(name,ancestors) {
+  function resolveBinding(name,ancestors) {
     let scope=nearestScope(ancestors);
     while(scope) {
-      if(bindingsByScope.get(scope)?.has(name))return true;
+      if(bindingsByScope.get(scope)?.has(name))return scope;
       scope=parentScopes.get(scope)??null;
     }
-    return false;
+    return null;
+  }
+  /**
+   * @param {string} kind
+   * @param {AstNode[]} ancestors
+   * @returns {AstNode}
+   */
+  function declarationScope(kind,ancestors) {
+    return kind==='var'?nearestVarScope(ancestors):nearestScope(ancestors);
+  }
+  /**
+   * @param {string} name
+   * @param {AstNode[]} ancestors
+   * @returns {boolean}
+   */
+  function isBound(name,ancestors) {
+    return resolveBinding(name,ancestors)!==null;
   }
   /**
    * @param {AstNode} node
@@ -3631,7 +3649,7 @@ function createLexicalBindingResolver(ast) {
     return node.type==='Identifier'&&!bindingIdentifiers.has(node)&&
       !isGrammarIdentifier(parent,key);
   }
-  return {isBound,isReference};
+  return {isBound,resolveBinding,declarationScope,isReference};
 }
 
 /**
@@ -3676,12 +3694,24 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
     'decodedBodySize','encodedBodySize','transferSize']);
   const globals=new Set(['globalThis','window','self','global']);
   const baseGlobalRoots=new Set(['globalThis','window','self','global','top','parent','opener']);
-  /** @type {Set<string>} */
-  const globalRootAliases=new Set();
+  /** @type {Map<string,Set<AstNode>>} */
+  const globalRootAliases=new Map();
+  /** @param {string} name @param {AstNode} scope @returns {boolean} */
+  function addGlobalRootAlias(name,scope) {
+    let scopes=globalRootAliases.get(name);
+    if(!scopes) {
+      scopes=new Set();
+      globalRootAliases.set(name,scopes);
+    }
+    if(scopes.has(scope))return false;
+    scopes.add(scope);
+    return true;
+  }
   /** @param {string} name @param {AstNode[]} ancestors @returns {boolean} */
   function isGlobalRootName(name,ancestors) {
-    return globalRootAliases.has(name) ||
-      baseGlobalRoots.has(name) && !lexical.isBound(name,ancestors);
+    const scope=lexical.resolveBinding(name,ancestors);
+    return scope===null?baseGlobalRoots.has(name):
+      globalRootAliases.get(name)?.has(scope)??false;
   }
   // Resource timing methods can be called through a mutable property name
   // on performance itself, or a simple alias of globalThis.performance.
@@ -3766,11 +3796,11 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
       const initial=node.type==='VariableDeclarator' ? node.init :
         node.type==='AssignmentExpression' ? node.right : null;
       if(binding?.type==='Identifier' && initial?.type==='Identifier') {
-        if(isGlobalRootName(initial.name,[...ancestors,node]) &&
-           !globalRootAliases.has(binding.name)) {
-          globalRootAliases.add(binding.name);
-          changed=true;
-        }
+        const aliasScope=node.type==='VariableDeclarator'?
+          lexical.declarationScope(parent?.kind??'const',ancestors):
+          lexical.resolveBinding(binding.name,[...ancestors,node]);
+        if(aliasScope&&isGlobalRootName(initial.name,[...ancestors,node])&&
+           addGlobalRootAlias(binding.name,aliasScope))changed=true;
         for(const roots of [globals,requireRoots,moduleRoots,processRoots,performanceRoots,documentRoots,documentWriterRoots,scriptElementRoots]) {
           if(roots.has(initial.name) && !roots.has(binding.name)) {
             roots.add(binding.name);
@@ -3942,11 +3972,12 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
           node.left.type==='Identifier'?node.left:null;
       const value=node.type==='VariableDeclarator'?node.init:
         node.type==='AssignmentExpression'?node.right:null;
-      if(binding?.type==='Identifier'&&isGlobalRootExpression(value,[...ancestors,node])&&
-         !globalRootAliases.has(binding.name)) {
-        globalRootAliases.add(binding.name);
-        globalAliasChanged=true;
-      }
+      const aliasScope=binding?.type==='Identifier'?
+        node.type==='VariableDeclarator'?
+          lexical.declarationScope(parent?.kind??'const',ancestors):
+          lexical.resolveBinding(binding.name,[...ancestors,node]):null;
+      if(aliasScope&&isGlobalRootExpression(value,[...ancestors,node])&&
+         addGlobalRootAlias(binding.name,aliasScope))globalAliasChanged=true;
       const pattern=node.type==='VariableDeclarator'?node.id:
         node.type==='AssignmentExpression'&&node.operator==='='?node.left:null;
       if(pattern?.type==='ObjectPattern'&&isGlobalRootExpression(value,[...ancestors,node])) {
@@ -3959,11 +3990,11 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
           const field=property.computed?knownKey(property.key):
             property.key.type==='Identifier'?property.key.name:
               staticString(property.key);
-          if(field!==null&&baseGlobalRoots.has(field)&&
-             !globalRootAliases.has(alias.name)) {
-            globalRootAliases.add(alias.name);
-            globalAliasChanged=true;
-          }
+          const aliasScope=node.type==='VariableDeclarator'?
+            lexical.declarationScope(parent?.kind??'const',ancestors):
+            lexical.resolveBinding(alias.name,[...ancestors,node]);
+          if(aliasScope&&field!==null&&baseGlobalRoots.has(field)&&
+             addGlobalRootAlias(alias.name,aliasScope))globalAliasChanged=true;
         }
       }
     });
