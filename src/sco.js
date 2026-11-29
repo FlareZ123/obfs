@@ -393,6 +393,11 @@ function createScoHandler(sourceFiles,options={}) {
     if(trustedAmbientGlobals.some(name=>typeof name!=='string'||name.length===0))
       throw new TypeError('SCO trustedAmbientGlobals must be an array of nonempty strings');
   }
+  // Apply the same reviewed ambient capability policy to the handler-wide
+  // preflight and the per-request compiler. Omitting it here would disable
+  // every source-spelling variant even when the caller explicitly trusts the
+  // exact output global used by the application.
+  const trustedAmbientGlobalSet=new Set(trustedAmbientGlobals??[]);
   if(suppliedHosts!==undefined&&!Array.isArray(suppliedHosts)){
     throw new TypeError('SCO allowedHosts must be an array');
   }
@@ -595,7 +600,7 @@ function createScoHandler(sourceFiles,options={}) {
   const interfileSourceObserver=hasPinnedLocalJavaScriptIntegrity(normalized,prefix) ||
     normalized.some(file=>
     file.sourceType!=='asset' && typeof file.code==='string' &&
-    (observesDistributedSource(parse(file.code,file.sourceType),importedKeyProof.get(file.path)) ||
+    (observesDistributedSource(parse(file.code,file.sourceType),importedKeyProof.get(file.path),trustedAmbientGlobalSet) ||
       normalized.length>1 && observesFunctionSource(parse(file.code,file.sourceType),
         importedKeyProof.get(file.path),importedCloneProof.get(file.path),
         new Set(),new Set(),importedUrlStaticProof.get(file.path))));
