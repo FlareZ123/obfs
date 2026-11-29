@@ -70,6 +70,30 @@ The explicit warmup receipts in run 24 cost approximately 10.9 seconds of protec
 
 The noncompact full affine profile remains far over budget (approximately 25–31x in these resident leaf profiles). Only the compact arithmetic fixture is near the target.
 
+## Run 25: 51-pair tail follow-up
+
+Run 25 dispatched the same manual workflow with `rounds=51`:
+
+- Workflow: https://github.com/FlareZ123/obfs/actions/runs/46208916299
+- Tested source commit: `b11e4d2c271fa31d7d60305a69a12f70710c6024`
+- Node `v22.23.4`, Linux + Windows, 51 paired samples per profile.
+- Artifacts: Linux `15289006362`, Windows `15289505359`, Chrome log `15289335559`.
+
+| Platform | Application CPU ratios (1 / 50 / 1k / 10k events) | Leaf 200m ratio / strict CPU-wall | Leaf 400m ratio / strict CPU-wall | 400m upper median bound | 400m aggregate CPU ratio |
+|---|---|---:|---:|---:|---:|
+| Linux | 0.977 / 1.024 / 1.020 / 1.016 | 2.292x / 6–7 | 2.004x / 0–0 | 2.008x | 2.000x |
+| Windows | 1.000 / 1.380 / 1.274 / 0.994 | 2.127x / 4–4 | 2.000x / 0–0 | 2.005x | 2.006x |
+
+All application rows have zero strict breaches. The 400m leaf workload has zero strict CPU or wall-time breaches in all 51 observed pairs on both platforms. Its paired median and upper median bounds are approximately 2.0x. The 200m workload still has a strict tail: 6/51 CPU and 7/51 wall breaches on Linux, and 4/51 CPU and wall breaches on Windows, despite median/aggregate ratios below 2.5x.
+
+This is stronger evidence for the long-running compact leaf workload than the 13-pair runs, but 0/51 is not a proof of a sub-1% breach rate (and sequential pairs are not fully independent). The project-wide rare-tail acceptance target still requires substantially more evidence. The short 200m workload remains unresolved.
+
+The noncompact run-25 leaf ratios were 26.294x / 31.665x on Linux and 42.938x / 29.255x on Windows at 40m / 80m, with every observed pair over budget. This confirms that the full affine path is not viable under the stated compute ceiling.
+
+Run 25's Chrome 158 profile again passed 24,636 behavior checks and 12 paired samples: published compact ratio-of-medians 0.732x (upper bound 0.742x), recovered source 0.729x (upper bound 0.744x), all observed pairs within budget. Source sizes remain 832 / 1,426 / 176 bytes (native / published / recovered).
+
+The manual workflow now accepts a `rounds` input from 1–100 so later researchers can increase sample count without editing the workflow. The raw artifacts retain the source commit, paired arrays, warmup receipts, and strict breach counts.
+
 ## Browser / COO result
 
 Run 24's served Chrome 158 test:
@@ -97,7 +121,7 @@ The source-only recovery tool recovers the exact arithmetic delta. The compact e
 ## Next work
 
 1. Keep this branch as a performance donor, not a release candidate.
-2. Investigate the recurring 400m strict CPU/wall outliers with more paired samples and process/GC/JIT diagnostics; do not average them away.
+2. Continue investigating the 200m strict CPU/wall tail with process/GC/JIT diagnostics; the 51-pair 400m result is clean but does not prove a rare-tail bound below 1%.
 3. Compare against the actual target service and an equal-trust minified control, not only this synthetic arithmetic fixture.
 4. Add genuine resistance (e.g. a verified interprocedural/encoded representation or another justified technique) only if it preserves the measured budget.
 5. Retain the source-only recovery test as a mandatory negative security control for future compact emitters.
