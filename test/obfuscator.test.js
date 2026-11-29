@@ -89,7 +89,8 @@ test('for-loop string sites are skipped to protect hot-path performance',()=>{
 test('host lock permits a listed hostname and rejects another hostname',()=>{
   const source = `'use strict';globalThis.result='success-value';`;
   const output = obfuscateFiles([{path:'app.js',code:source,sourceType:'script'}],{
-    mode:'coo',seed:'lock',allowedHosts:['allowed.example']
+    mode:'coo',seed:'lock',allowedHosts:['allowed.example'],
+    trustedAmbientGlobals:['result']
   }).files[0].code;
   const good = {location:{hostname:'allowed.example'}};
   vm.runInNewContext(output,good);
@@ -149,7 +150,9 @@ test('SNO loader checks every file before running one CommonJS entry',async()=>{
 });
 
 test('SCO returns distinct obfuscation on repeated legitimate requests',async()=>{
-  const handler=createScoHandler([{path:'a.js',code:`globalThis.value='long-long-value';`,sourceType:'script'}],{routePrefix:'/obfs/',allowedHosts:['www.example.org']});
+  const handler=createScoHandler([{path:'a.js',code:`globalThis.value='long-long-value';`,sourceType:'script'}],{
+    routePrefix:'/obfs/',allowedHosts:['www.example.org'],trustedAmbientGlobals:['value']
+  });
   const server=http.createServer(handler);
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   try {
@@ -415,10 +418,14 @@ test('host lock rejects static ESM evaluation that would precede authorization',
     'export {sideEffect} from "./side-effect.mjs";',
     'export * from "./side-effect.mjs";'
   ]) {
-    assert.throws(()=>obfuscateFiles([{path:'index.mjs',code}],{mode:'coo',allowedHosts:['example.org']}),/Host locking ESM static imports/);
+    assert.throws(()=>obfuscateFiles([{path:'index.mjs',code}],{
+      mode:'coo',allowedHosts:['example.org'],trustedAmbientGlobals:['result']
+    }),/Host locking ESM static imports/);
   }
   const code='export const secret="works-after-lock";';
-  const output=obfuscateFiles([{path:'index.mjs',code}],{mode:'coo',allowedHosts:['example.org']}).files[0].code;
+  const output=obfuscateFiles([{path:'index.mjs',code}],{
+    mode:'coo',allowedHosts:['example.org'],trustedAmbientGlobals:['result']
+  }).files[0].code;
   assert.match(output,/Unauthorized execution host/);
 });
 

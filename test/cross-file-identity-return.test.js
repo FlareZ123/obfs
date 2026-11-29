@@ -127,3 +127,99 @@ test('generator function expression is outside synchronous identity proof',async
   await check('export const identity=function*(x){return x;};',
     'import {state} from "./state.mjs";import {identity} from "./util.mjs";const v=identity(state).next().value;console.log(v.secretField);',0);
 });
+
+
+test('direct exported-object proof refuses an unlisted ambient source getter',async()=>{
+  const state='export const state={secretField:23};';
+  const main='import {state} from "./state.mjs";'+
+    'const source=ambientFilesystem.source;'+
+    'console.log(JSON.stringify([source.includes("secretField"),state.secretField]));';
+  const files=/** @type {import('../src/core').SourceFile[]} */([
+    {path:'state.mjs',sourceType:'module',code:state},
+    {path:'main.mjs',sourceType:'module',code:main}
+  ]);
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-direct-object-ambient-getter-'));
+  try {
+    await atomicWrite(path.join(dir,'host.mjs'),
+      'import fs from "node:fs";'+
+      'Object.defineProperty(globalThis,"ambientFilesystem",{value:{'+
+      'get source(){return fs.readFileSync(new URL("./state.mjs",import.meta.url),"utf8");}'+
+      '}});');
+    /** @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
+    async function execute(sources){
+      for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
+      const result=spawnSync(process.execPath,['--import','./host.mjs','./main.mjs'],{
+        cwd:dir,encoding:'utf8'
+      });
+      assert.equal(result.status,0,result.stderr);
+      return result.stdout;
+    }
+    const baseline=await execute(files);
+    const output=obfuscateFiles(files,{
+      mode:'coo',seed:'agent1-direct-object-ambient-getter',
+      closedWorld:true,strings:false,identifiers:false
+    });
+    const emitted=await execute(output.files);
+    assert.equal(emitted,baseline,
+      'Direct-object property proof must preserve host getter source observations; '+
+      'crossFile.properties='+output.crossFile.properties);
+    assert.equal(output.crossFile.properties,0,
+      'An unproved ambient source getter must cancel the direct-object rename');
+  } finally {
+    await fs.rm(dir,{recursive:true,force:true});
+  }
+});
+
+
+test('global-object and alias access to an ambient source getter veto property rewriting',async()=>{
+  const state='export const state={secretField:23};';
+  const variants=[
+    ['globalThis property','const source=globalThis.ambientFilesystem.source;'],
+    ['globalThis self alias','const source=globalThis.globalThis.ambientFilesystem.source;'],
+    ['root alias','const root=globalThis;const source=root.ambientFilesystem.source;'],
+    ['Reflect.get','const source=Reflect.get(globalThis,"ambientFilesystem").source;'],
+    ['descriptor getter','const descriptor=Object.getOwnPropertyDescriptor(globalThis,"ambientFilesystem");'+
+      'const source=descriptor.get.call(globalThis).source;'],
+    ['Proxy root','const root=new Proxy(globalThis,{});const source=root.ambientFilesystem.source;'],
+    ['Object.create root','const root=Object.create(globalThis);const source=root.ambientFilesystem.source;'],
+    ['object spread','const copy={...globalThis};const source=copy.ambientFilesystem.source;'],
+    ['Object.assign','const copy=Object.assign({},globalThis);const source=copy.ambientFilesystem.source;'],
+    ['caller-controlled this receiver','function read(){return this.ambientFilesystem.source;}'+
+      'const source=read.call(globalThis);']
+  ];
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-global-object-ambient-getter-'));
+  try {
+    await atomicWrite(path.join(dir,'host.mjs'),
+      'import fs from "node:fs";'+
+      'Object.defineProperty(globalThis,"ambientFilesystem",{configurable:true,enumerable:true,get(){return {'+
+      'get source(){return fs.readFileSync(new URL("./state.mjs",import.meta.url),"utf8");}'+
+      '};}});');
+    /** @param {import('../src/core').SourceFile[]} sources */
+    async function execute(sources) {
+      for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
+      const result=spawnSync(process.execPath,['--import','./host.mjs','./main.mjs'],{
+        cwd:dir,encoding:'utf8'
+      });
+      assert.equal(result.status,0,result.stderr);
+      return result.stdout;
+    }
+    for(const [label,body] of variants) {
+      const main='import {state} from "./state.mjs";'+body+
+        'console.log(JSON.stringify([source.includes("secretField"),state.secretField]));';
+      const files=/** @type {import('../src/core').SourceFile[]} */([
+        {path:'state.mjs',sourceType:'module',code:state},
+        {path:'main.mjs',sourceType:'module',code:main}
+      ]);
+      const baseline=await execute(files);
+      const output=obfuscateFiles(files,{
+        mode:'coo',seed:'agent1-global-object-ambient-getter-'+label,
+        closedWorld:true,strings:false,identifiers:false
+      });
+      const emitted=await execute(output.files);
+      assert.equal(emitted,baseline,label+' changed host-visible getter behavior');
+      assert.equal(output.crossFile.properties,0,label+' must veto the direct-object rename');
+    }
+  } finally {
+    await fs.rm(dir,{recursive:true,force:true});
+  }
+});

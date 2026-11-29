@@ -31,7 +31,9 @@ function graph(mutation){
       "import {inspectRecord} from './record.mjs';",
       mutation,
       "const result=inspectRecord('externalFormat');",
-      'const observed=await globalThis.HOST_OBSERVATION;',
+      // The observation bridge is an untrusted custom global; only tamper cases exercise it.
+      mutation.includes('HOST_REFLECT') ?
+        'const observed=await globalThis.HOST_OBSERVATION;' : 'const observed=null;',
       'console.log(JSON.stringify([state.secretField,result.value,observed]));'
     ].join('\n')}
   ];

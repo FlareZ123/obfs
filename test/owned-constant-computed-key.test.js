@@ -22,7 +22,8 @@ function execute(code) {
 /** @param {string} code @param {number} renamed @param {'coo'|'sno'} mode */
 function compare(code,renamed,mode) {
   const output=obfuscateFiles([{path:'example.cjs',sourceType:'commonjs',code}],{
-    mode,seed:'constant-key-local/'+mode,strings:false,identifiers:false
+    mode,seed:'constant-key-local/'+mode,strings:false,identifiers:false,
+    trustedAmbientGlobals:['secretField']
   }).files[0];
   assert.equal(execute(output.code),execute(code),output.code);
   assert.equal(output.metrics.properties,renamed,output.code);
