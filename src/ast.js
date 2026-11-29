@@ -5229,9 +5229,9 @@ function collectCrossModuleAmbientParameters(files) {
           rootAliases.add(node.id.name);
           rootsChanged=true;
         }
-        if(node.type==='CallExpression'&&node.callee.type==='MemberExpression'&&
-           node.callee.object.type==='Identifier'&&node.arguments[0]?.type==='Identifier'&&
-           (setPrototypeOfAliases.has(node.callee.property.type==='Identifier'?node.callee.property.name:'')||
+        if(node.type==='CallExpression'&&node.arguments[0]?.type==='Identifier'&&
+           ((node.callee.type==='Identifier'&&setPrototypeOfAliases.has(node.callee.name))||
+            node.callee.type==='MemberExpression'&&node.callee.object.type==='Identifier'&&
             ['Object','Reflect'].includes(node.callee.object.name)&&
             (node.callee.computed?staticString(node.callee.property):
               node.callee.property.type==='Identifier'?node.callee.property.name:null)==='setPrototypeOf')&&
