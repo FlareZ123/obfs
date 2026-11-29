@@ -728,3 +728,55 @@ test('external host Function#toString can recover keys rewritten inside an expor
     await fs.rm(directory,{recursive:true,force:true});
   }
 });
+
+
+test('external source observation permits a source-stable exported wrapper around a private factory reader',async()=>{
+  const state='function make(){return {secretField:17,otherField:5};}'+
+    'const owner=make();'+
+    'function privateRead(){return owner.secretField+owner.otherField;}'+
+    'export function read(){return privateRead();}';
+  const entry='import {read} from "./state.mjs";console.log(read());';
+  const files=/** @type {import('../src/core').SourceFile[]} */ ([
+    {path:'state.mjs',sourceType:'module',code:state},
+    {path:'main.mjs',sourceType:'module',code:entry}
+  ]);
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-source-stable-wrapper-'));
+  try {
+    /** @param {string} root @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
+    async function write(root,sources) {
+      await fs.mkdir(root,{recursive:true});
+      for(const file of sources)await atomicWrite(path.join(root,file.path),file.code);
+    }
+    /** @param {string} root @returns {Promise<string>} */
+    async function execute(root) {
+      const result=spawnSync(process.execPath,[path.join(root,'main.mjs')],{
+        encoding:'utf8',timeout:7000
+      });
+      assert.equal(result.status,0,result.stderr);
+      return result.stdout;
+    }
+    const nativeRoot=path.join(directory,'native');
+    await write(nativeRoot,files);
+    const nativeNamespace=await import(pathToFileURL(path.join(nativeRoot,'state.mjs')).href);
+    const nativeSource=Function.prototype.toString.call(nativeNamespace.read);
+    assert.equal(await execute(nativeRoot),'22\n');
+    for(const mode of ['coo','sno','sco']) {
+      const output=obfuscateFiles(files,{
+        mode,seed:'source-stable-private-reader-'+mode,
+        closedWorld:true,strings:false,identifiers:false
+      });
+      assert.equal(output.crossFile.properties,2,mode);
+      const stateFile=output.files.find(file=>file.path==='state.mjs');
+      assert.ok(stateFile,mode);
+      assert.doesNotMatch(String(stateFile.code),/secretField|otherField/u,mode);
+      const emittedRoot=path.join(directory,mode);
+      await write(emittedRoot,output.files);
+      const emittedNamespace=await import(pathToFileURL(path.join(emittedRoot,'state.mjs')).href);
+      assert.equal(Function.prototype.toString.call(emittedNamespace.read),nativeSource,
+        mode+': exported wrapper source is unchanged');
+      assert.equal(await execute(emittedRoot),'22\n',mode);
+    }
+  } finally {
+    await fs.rm(directory,{recursive:true,force:true});
+  }
+});
