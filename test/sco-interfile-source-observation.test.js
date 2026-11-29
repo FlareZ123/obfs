@@ -310,3 +310,26 @@ test('SCO untrusted custom global property conservatively preserves private sour
   assert.equal(state.code,files[0].code,
     'An unreviewed host-global property must keep distributed source unchanged');
 });
+
+
+test('SCO trust for one ambient property does not admit a separate source-capable global',async()=>{
+  /** @type {ModuleFile[]} */
+  const files=[
+    {path:'state.mjs',sourceType:'module',code:
+      'const item={secretField:11};function privateCompute(){return item.secretField;}'+
+      'export function compute(){return privateCompute();}'},
+    {path:'entry.mjs',sourceType:'module',code:
+      'import {compute} from "./state.mjs";'+
+      'globalThis.UNRELATED_FIXTURE=7;'+
+      'globalThis.ambientFilesystem={source:"source-marker"};'+
+      'console.log(compute()+globalThis.UNRELATED_FIXTURE+'+
+      'globalThis.ambientFilesystem.source.length);'}
+  ];
+  const native=await execute(files);
+  const delivered=await receive(files,{trustedAmbientGlobals:['UNRELATED_FIXTURE']});
+  assert.equal(await execute(delivered),native);
+  const state=delivered.find(file=>file.path==='state.mjs');
+  assert.ok(state);
+  assert.match(state.code,/secretField/u,
+    'Trusting one host property must not admit a separate unreviewed source-capable global');
+});
