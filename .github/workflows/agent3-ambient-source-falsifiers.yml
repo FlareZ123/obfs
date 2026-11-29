@@ -1,0 +1,21 @@
+name: Agent 3 ambient source-reader falsifiers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  falsifiers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install declared dependencies
+        run: npm install --no-package-lock --ignore-scripts
+      - name: Run ambient source-reader and runtime differential falsifiers
+        run: node --test test/ambient-source-capability-observer.test.js test/cross-file-identity-return.test.js
