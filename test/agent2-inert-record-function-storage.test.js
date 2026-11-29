@@ -19,6 +19,7 @@ const variants=[
       'export function sample(){return hidden(1);}'
     ].join('\n'),
     observesSource:false,
+    shouldRename:true,
     answer:17
   },
   {
@@ -34,6 +35,20 @@ const variants=[
     answer:17
   },
   {
+    name:'classic-script-record-is-not-module-private',
+    source:[
+      'const record={__proto__:null};',
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'record.title=hidden;',
+      'globalThis.answer=hidden(1);'
+    ].join('\n'),
+    sourceType:'script',
+    observesSource:false,
+    shouldRename:false,
+    answer:17
+  },
+  {
     name:'inherited-title-setter-is-source-observer',
     source:[
       'const record={};',
@@ -43,6 +58,7 @@ const variants=[
       'export function sample(){return hidden(1);}'
     ].join('\n'),
     observesSource:true,
+    shouldRename:false,
     answer:17
   },
   {
@@ -77,10 +93,11 @@ const runner=[
   '  configurable:true,',
   '  set(value){globalThis.observedSource=String(value);}',
   '});',
-  'const {sample}=await import("./case.mjs");',
+  'const loaded=await import("./case.mjs");',
+  'const answer=typeof loaded.sample==="function"?loaded.sample():globalThis.answer;',
   'const source=globalThis.observedSource??',
   '  (globalThis.exposedRecord?.title?.toString?.()??null);',
-  'process.stdout.write(JSON.stringify({answer:sample(),source})+"\\n");'
+  'process.stdout.write(JSON.stringify({answer,source})+"\\n");'
 ].join('\n');
 /** @param {string} code @returns {{answer:number,source:string|null}} */
 function execute(code){
@@ -105,14 +122,14 @@ for(const item of variants){
     const evidence=[];
     for(const mode of ['coo','sco','sno']){
       const output=obfuscateFiles([{
-        path:'case.mjs',sourceType:'module',code:item.source
+        path:'case.mjs',sourceType:item.sourceType??'module',code:item.source
       }],{
         mode,seed:'agent2-inert-record-'+item.name+'-'+mode,
         closedWorld:true,identifiers:false,properties:true,strings:false
       }).files[0];
       const emitted=execute(String(output.code));
       assert.deepEqual(emitted,baseline,mode+' native/emitted');
-      if(item.observesSource){
+      if(!item.shouldRename){
         assert.equal(output.metrics.properties,0,
           'an escaped, read, or inherited-setter record must not admit function source changes');
       }else{
