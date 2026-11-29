@@ -38,7 +38,7 @@ function bootstrap(){
 /**
  * Check a browser that actually runs the emitted ESM code under a host that
  * pre-instruments a native method, without modifying the emitted module.
- * @returns {Promise<{browser:string,protectedKeys:number,capturedFunctions:number}>}
+ * @returns {Promise<{browser:string,directRefusedKeys:number,wrappedPrivateKeys:number,directCapturedFunctions:number,wrappedCapturedFunctions:number}>}
  */
 async function main(){
   const directSource='const owner={secretField:7,otherField:11};'+
