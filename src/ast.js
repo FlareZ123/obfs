@@ -4126,14 +4126,14 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
     const scope=lexical.resolveBinding(expression.name,ancestors);
     return scope?localFunctionsByScope.get(scope)?.get(expression.name)??null:null;
   }
-  /** @param {(AstNode|null)[]} args @returns {AstNode[]} */
+  /** @param {(AstNode|null)[]} args @returns {(AstNode|null)[]} */
   function expandLiteralCallArguments(args) {
-    /** @type {AstNode[]} */
+    /** @type {(AstNode|null)[]} */
     const expanded=[];
     for(const argument of args) {
-      if(argument?.type==='SpreadElement'&&argument.argument.type==='ArrayExpression') {
-        for(const element of argument.argument.elements)if(element)expanded.push(element);
-      } else if(argument)expanded.push(argument);
+      if(argument?.type==='SpreadElement'&&argument.argument.type==='ArrayExpression')
+        expanded.push(...expandLiteralCallArguments(argument.argument.elements));
+      else expanded.push(argument);
     }
     return expanded;
   }
@@ -4203,7 +4203,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
   /**
    * @param {AstNode} node
    * @param {AstNode[]} ancestors
-   * @returns {{target:AstNode,args:AstNode[]}|null}
+   * @returns {{target:AstNode,args:(AstNode|null)[]}|null}
    */
   function localInvocation(node,ancestors) {
     if(node.type==='NewExpression') {
@@ -4244,10 +4244,18 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       for(let index=0;index<invocation.target.params.length;index++) {
         const parameter=invocation.target.params[index];
         const argument=invocation.args[index];
+        if(parameter.type==='RestElement') {
+          if(invocation.args.slice(index).some(value=>value&&
+             isGlobalRootExpression(value,[...ancestors,node]))&&
+             markAmbientParameterPattern(parameter,invocation.target))
+            parameterFlowChanged=true;
+          continue;
+        }
         if(argument&&isGlobalRootExpression(argument,[...ancestors,node])) {
           if(markAmbientParameterPattern(parameter,invocation.target))
             parameterFlowChanged=true;
-        } else if(!argument&&parameter.type==='AssignmentPattern'&&
+        } else if((!argument||(argument.type==='Identifier'&&argument.name==='undefined'))&&
+                  parameter.type==='AssignmentPattern'&&
                   isGlobalRootExpression(parameter.right,[...ancestors,node])) {
           if(markAmbientParameterPattern(parameter.left,invocation.target))
             parameterFlowChanged=true;
