@@ -12,7 +12,7 @@ The previous compact emitter materialized an intermediate local and then added i
 return (normalized + (mask + (total - mask))) | 0;
 ```
 
-Here `mask` is a signed 32-bit literal and `total` is the bounded sum of the selected affine steps. The expression `mask + (total - mask)` is exactly `total`; the optimizing runtime can fold the literal-only subexpression, leaving one addition on the hot path. The source-only recovery parser evaluates the same literal expression and reconstructs the exact `total`.
+Here `mask` is a signed 32-bit literal and `total` is the bounded sum of the selected affine steps. The expression `mask + (total - mask)` is exactly `total`; it is structured so the optimizing runtime can fold the literal-only subexpression, leaving one addition on the hot path. Timing results are consistent with that explanation, but no V8 optimized-code disassembly was captured, so the exact machine-code reduction remains a hypothesis to verify. The source-only recovery parser evaluates the same literal expression and reconstructs the exact `total`.
 
 The old-run and new-run base blobs for `src/affine-native.js` were identical before this patch. The resident worker and app harness files were also identical. The 3-warmup old/new comparison therefore isolates the emitter change within the same fixture and harness; later runs additionally vary warmup policy to investigate JIT tier-up.
 
@@ -121,7 +121,7 @@ The source-only recovery tool recovers the exact arithmetic delta. The compact e
 ## Next work
 
 1. Keep this branch as a performance donor, not a release candidate.
-2. Continue investigating the 200m strict CPU/wall tail with process/GC/JIT diagnostics; the 51-pair 400m result is clean but does not prove a rare-tail bound below 1%.
+2. Capture V8 optimized-code / `--trace-opt` evidence to verify the constant-folding mechanism, then continue investigating the 200m strict CPU/wall tail with process/GC/JIT diagnostics; the 51-pair 400m result is clean but does not prove a rare-tail bound below 1%.
 3. Compare against the actual target service and an equal-trust minified control, not only this synthetic arithmetic fixture.
 4. Add genuine resistance (e.g. a verified interprocedural/encoded representation or another justified technique) only if it preserves the measured budget.
 5. Retain the source-only recovery test as a mandatory negative security control for future compact emitters.
