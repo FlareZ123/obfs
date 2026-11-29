@@ -638,9 +638,9 @@ test('private inert record storage preserves a cross-file ESM consumer',()=>{
 
 test('private inert record storage is admitted in a nested lexical block',()=>{
   const source=[
+    'const payload={answer:7,addend:9};',
+    'function hidden(input){return input+payload.answer+payload.addend;}',
     'export function sample(){',
-    '  const payload={answer:7,addend:9};',
-    '  function hidden(input){return input+payload.answer+payload.addend;}',
     '  {',
     '    const record={__proto__:null};',
     '    record.title=hidden;',
