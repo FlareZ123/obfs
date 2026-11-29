@@ -63,7 +63,14 @@ async function run(cases=32) {
       const original=fixture(name,value,fieldKeyFirst);
       const expected=await execute(original,dir);
       const result=obfuscateFiles(original,{mode:'coo',seed:'imported-key-fuzz/'+index,
+        closedWorld:true,strings:false,identifiers:false,trustedAmbientGlobals:[name]});
+      const untrusted=obfuscateFiles(original,{mode:'coo',seed:'imported-key-fuzz/untrusted/'+index,
         closedWorld:true,strings:false,identifiers:false});
+      assert.equal(untrusted.crossFile.properties,0,
+        'case '+index+' untrusted host-global property must suppress cross-file renaming');
+      assert.equal(await execute(/** @type {ModuleFile[]} */ (untrusted.files),dir),expected,
+        'case '+index+' untrusted conservative output differs');
+      declined++;
       const required=2;
       assert.equal(result.crossFile.properties,required,
         'case '+index+' result '+JSON.stringify(result.crossFile));

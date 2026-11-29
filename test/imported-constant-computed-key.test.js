@@ -14,9 +14,10 @@ const {atomicWrite}=require('../src/atomic');
 /**
  * @param {ModuleFile[]} files
  * @param {number} expectedProperties
+ * @param {string[]} [trustedAmbientGlobals]
  * @returns {Promise<void>}
  */
-async function compare(files,expectedProperties) {
+async function compare(files,expectedProperties,trustedAmbientGlobals=['secretField']) {
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-imported-key-'));
   /** @param {ModuleFile[]|ReturnType<typeof obfuscateFiles>['files']} set */
   async function run(set) {
@@ -27,7 +28,8 @@ async function compare(files,expectedProperties) {
   try {
     const original=await run(files);
     const output=obfuscateFiles(files,{mode:'coo',seed:'imported-constant-key',
-      closedWorld:true,strings:false,identifiers:false});
+      closedWorld:true,strings:false,identifiers:false,
+      trustedAmbientGlobals});
     assert.equal(output.crossFile.properties,expectedProperties,
       JSON.stringify(output.crossFile));
     assert.deepEqual(await run(output.files),original);
@@ -295,7 +297,7 @@ test('source observation accepts unrelated imported global key declared after ow
   await compare(graph(
     'export const bag={secretField:8};export const key="otherGlobal";',
     'import {bag,key} from "./state.mjs";console.log(bag.secretField,globalThis[key]);'
-  ),1);
+  ),1,['secretField','otherGlobal']);
 });
 
 test('source observation accepts unrelated verified key from a separate module',async()=>{
@@ -304,7 +306,14 @@ test('source observation accepts unrelated verified key from a separate module',
     'import {bag} from "./state.mjs";import {key} from "./keys.mjs";'+
       'console.log(bag.secretField,globalThis[key]);',
     [{path:'keys.mjs',sourceType:'module',code:'export const key="otherGlobal";'}]
-  ),1);
+  ),1,['secretField','otherGlobal']);
+});
+
+test('untrusted imported global property still vetoes unrelated property renaming',async()=>{
+  await compare(graph(
+    'export const bag={secretField:8};export const key="otherGlobal";',
+    'import {bag,key} from "./state.mjs";console.log(bag.secretField,globalThis[key]);'
+  ),0);
 });
 
 test('imported browser source-reader key retains whole-graph refusal',async()=>{

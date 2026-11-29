@@ -2000,6 +2000,265 @@ function isInertEarlierValue(value,ownerStart,primitives) {
   return initializedAt!==undefined && initializedAt<ownerStart;
 }
 
+
+/** @typedef {{file:SourceFile,ast:AstNode,fn:AstNode}} CrossModuleFunctionTarget */
+
+/**
+ * Follow global-root arguments across statically resolved named ESM imports.
+ * This is deliberately a narrow proof: imported functions with opaque bodies
+ * fail closed when they receive a global root, while known local function
+ * bodies are checked with the same source-observer analysis as local calls.
+ * @param {SourceFile[]} files
+ * @param {Set<string>} [trustedAmbientGlobals]
+ * @returns {boolean}
+ */
+function observesCrossModuleDistributedSource(files,trustedAmbientGlobals=/** @type {Set<string>} */ (new Set())) {
+  /** @type {Map<string,{file:SourceFile,ast:AstNode,bindings:Map<string,number>}>} */
+  const modules=new Map();
+  for(const file of files) {
+    const type=file.sourceType??(file.path.endsWith('.mjs')?'module':'script');
+    if(type==='module'&&typeof file.code==='string')
+      modules.set(file.path,{file,...parseModule(file)});
+  }
+  if(modules.size<2)return false;
+  const importedStrings=collectVerifiedImportedStrings(files);
+  /** @type {Map<string,Map<string,CrossModuleFunctionTarget>>} */
+  const exportedFunctions=new Map();
+  for(const [filename,module] of modules) {
+    /** @type {Map<string,AstNode>} */
+    const localFunctions=new Map();
+    for(const statement of module.ast.body) {
+      const declaration=statement.type==='ExportNamedDeclaration'&&!statement.source?
+        statement.declaration:statement;
+      if(declaration?.type==='FunctionDeclaration'&&declaration.id)
+        localFunctions.set(declaration.id.name,declaration);
+      if(declaration?.type==='VariableDeclaration'&&declaration.kind==='const') {
+        for(const item of declaration.declarations) {
+          if(item.id.type==='Identifier'&&
+             (item.init?.type==='FunctionExpression'||item.init?.type==='ArrowFunctionExpression'))
+            localFunctions.set(item.id.name,item.init);
+        }
+      }
+    }
+    /** @type {Map<string,CrossModuleFunctionTarget>} */
+    const exposed=new Map();
+    for(const statement of module.ast.body) {
+      if(statement.type==='ExportNamedDeclaration'&&!statement.source) {
+        const declaration=statement.declaration;
+        if(declaration?.type==='FunctionDeclaration'&&declaration.id) {
+          exposed.set(declaration.id.name,{file:module.file,ast:module.ast,fn:declaration});
+        } else if(declaration?.type==='VariableDeclaration') {
+          for(const item of declaration.declarations) {
+            if(item.id.type==='Identifier'&&
+               (item.init?.type==='FunctionExpression'||item.init?.type==='ArrowFunctionExpression'))
+              exposed.set(item.id.name,{file:module.file,ast:module.ast,fn:item.init});
+          }
+        } else if(!declaration) {
+          for(const spec of statement.specifiers) {
+            if(spec.type!=='ExportSpecifier'||spec.local.type!=='Identifier')continue;
+            const fn=localFunctions.get(spec.local.name);
+            const publicName=spec.exported.name??spec.exported.value;
+            if(fn&&typeof publicName==='string')
+              exposed.set(publicName,{file:module.file,ast:module.ast,fn});
+          }
+        }
+      } else if(statement.type==='ExportDefaultDeclaration') {
+        const fn=statement.declaration;
+        if(fn?.type==='FunctionDeclaration'||fn?.type==='FunctionExpression'||
+           fn?.type==='ArrowFunctionExpression')
+          exposed.set('default',{file:module.file,ast:module.ast,fn});
+      }
+    }
+    exportedFunctions.set(filename,exposed);
+  }
+  /** @type {Map<string,Map<string,{target:CrossModuleFunctionTarget|null,opaque:boolean}>>} */
+  const importedByFile=new Map();
+  for(const [filename,module] of modules) {
+    /** @type {Map<string,{target:CrossModuleFunctionTarget|null,opaque:boolean}>} */
+    const imported=new Map();
+    for(const statement of module.ast.body) {
+      if(statement.type!=='ImportDeclaration'||statement.source.type!=='Literal'||
+         typeof statement.source.value!=='string')continue;
+      const origin=resolveImport(filename,statement.source.value);
+      const available=origin?exportedFunctions.get(origin):null;
+      for(const spec of statement.specifiers) {
+        if(spec.type!=='ImportSpecifier')continue;
+        const importedName=spec.imported.name??spec.imported.value;
+        if(typeof importedName!=='string')continue;
+        const target=available?.get(importedName)??null;
+        imported.set(spec.local.name,{
+          target,
+          opaque:!target||module.bindings.get(spec.local.name)!==1
+        });
+      }
+    }
+    importedByFile.set(filename,imported);
+  }
+  // Immutable local aliases of imported functions retain the imported target.
+  let aliasesChanged;
+  do {
+    aliasesChanged=false;
+    for(const [filename,module] of modules) {
+      const imported=importedByFile.get(filename);
+      if(!imported)continue;
+      walk(module.ast,(node,parent)=>{
+        if(node.type!=='VariableDeclarator'||parent?.type!=='VariableDeclaration'||
+           parent.kind!=='const'||node.id.type!=='Identifier'||
+           node.init?.type!=='Identifier')return;
+        const target=imported.get(node.init.name);
+        if(target&&!imported.has(node.id.name)) {
+          imported.set(node.id.name,{
+            target:target.target,
+            opaque:target.opaque||module.bindings.get(node.id.name)!==1
+          });
+          aliasesChanged=true;
+        }
+      });
+    }
+  }while(aliasesChanged);
+  /** @type {{caller:{file:SourceFile,ast:AstNode,bindings:Map<string,number>},info:{target:CrossModuleFunctionTarget|null,opaque:boolean},args:(AstNode|null)[],ancestors:AstNode[]}[]} */
+  const calls=[];
+  for(const [filename,module] of modules) {
+    const imported=importedByFile.get(filename);
+    if(!imported)continue;
+    walk(module.ast,(node,parent,key,ancestors)=>{
+      if(node.type!=='CallExpression'&&node.type!=='NewExpression')return;
+      if(node.callee.type!=='Identifier')return;
+      const info=imported.get(node.callee.name);
+      if(!info)return;
+      /** @type {(AstNode|null)[]} */
+      const args=[];
+      for(const argument of node.arguments) {
+        if(argument.type==='SpreadElement'&&argument.argument.type==='ArrayExpression')
+          args.push(...argument.argument.elements);
+        else if(argument.type==='SpreadElement')args.push(null);
+        else args.push(argument);
+      }
+      calls.push({caller:module,info,args,ancestors});
+    });
+  }
+  /** @type {Map<string,Map<AstNode,Set<number>>>} */
+  const rootSeedsByFile=new Map();
+  for(const filename of modules.keys())rootSeedsByFile.set(filename,new Map());
+  /**
+   * Probe whether an argument is a global root in its original lexical scope.
+   * The temporary const-arrow probe reuses the production observer rather
+   * than maintaining a second, weaker list of root aliases.
+   * @param {{file:SourceFile,ast:AstNode,bindings:Map<string,number>}} module
+   * @param {AstNode|null} argument
+   * @param {AstNode[]} ancestors
+   * @returns {boolean}
+   */
+  function hasGlobalRootArgument(module,argument,ancestors) {
+    if(argument===null)return true;
+    if(!argument)return false;
+    if(argument.type==='SpreadElement')return true;
+    const used=new Set();
+    walk(module.ast,node=>{if(node.type==='Identifier')used.add(node.name);});
+    let probeName='__obfsCrossModuleRootProbe';
+    while(used.has(probeName))probeName+='_';
+    let parameterName='__obfsCrossModuleRootProbeArg';
+    while(used.has(parameterName)||parameterName===probeName)parameterName+='_';
+    let propertyName='__obfsCrossModuleUnknownAmbientProperty';
+    while(trustedAmbientGlobals.has(propertyName))propertyName+='_';
+    const probeProgram=parse(
+      `const ${probeName}=(${parameterName})=>${parameterName}.${propertyName};${probeName}(undefined);`,
+      'module'
+    );
+    const probeDeclaration=probeProgram.body[0];
+    const probeCall=probeProgram.body[1];
+    probeCall.expression.arguments[0]=argument;
+    let functionIndex=-1;
+    for(let index=ancestors.length-1;index>=0;index--) {
+      const type=ancestors[index].type;
+      if(type==='FunctionDeclaration'||type==='FunctionExpression'||
+         type==='ArrowFunctionExpression') {
+        functionIndex=index;
+        break;
+      }
+    }
+    /** @type {AstNode[]|null} */
+    let targetBody=null;
+    /** @type {(()=>void)|null} */
+    let restoreFunctionBody=null;
+    for(let index=ancestors.length-1;index>functionIndex;index--) {
+      const ancestor=ancestors[index];
+      if(ancestor.type==='BlockStatement'&&Array.isArray(ancestor.body)) {
+        targetBody=ancestor.body;
+        break;
+      }
+      if(ancestor.type==='SwitchCase'&&Array.isArray(ancestor.consequent)) {
+        targetBody=ancestor.consequent;
+        break;
+      }
+    }
+    if(!targetBody&&functionIndex>=0) {
+      const fn=ancestors[functionIndex];
+      if(fn.body?.type==='BlockStatement')targetBody=fn.body.body;
+      else {
+        const original=fn.body;
+        fn.body={type:'BlockStatement',body:[{type:'ReturnStatement',argument:original}]};
+        targetBody=fn.body.body;
+        restoreFunctionBody=()=>{fn.body=original;};
+      }
+    }
+    if(!targetBody) {
+      for(let index=ancestors.length-1;index>=0;index--) {
+        const ancestor=ancestors[index];
+        if(ancestor.type==='BlockStatement'&&Array.isArray(ancestor.body)) {
+          targetBody=ancestor.body;
+          break;
+        }
+      }
+    }
+    if(!targetBody)targetBody=module.ast.body;
+    const body=targetBody??/** @type {AstNode[]} */ (module.ast.body);
+    const originalLength=body.length;
+    body.push(probeDeclaration,probeCall);
+    try {
+      return observesDistributedSource(module.ast,importedStrings.get(module.file.path),
+        trustedAmbientGlobals,rootSeedsByFile.get(module.file.path));
+    } finally {
+      body.length=originalLength;
+      restoreFunctionBody?.();
+    }
+  }
+  let changed=true;
+  let rounds=0;
+  while(changed&&rounds++<modules.size*4+4) {
+    changed=false;
+    for(const call of calls) {
+      if(call.info.opaque||!call.info.target) {
+        if(call.args.some(argument=>hasGlobalRootArgument(call.caller,argument,call.ancestors)))
+          return true;
+        continue;
+      }
+      const target=call.info.target;
+      const seeds=rootSeedsByFile.get(target.file.path);
+      if(!seeds)return true;
+      for(let index=0;index<call.args.length;index++) {
+        if(!hasGlobalRootArgument(call.caller,call.args[index],call.ancestors))continue;
+        if(index>=target.fn.params.length)return true;
+        let indices=seeds.get(target.fn);
+        if(!indices) {
+          indices=new Set();
+          seeds.set(target.fn,indices);
+        }
+        if(!indices.has(index)) {
+          indices.add(index);
+          changed=true;
+        }
+      }
+    }
+    for(const [filename,module] of modules) {
+      const seeds=rootSeedsByFile.get(filename);
+      if(seeds&&seeds.size>0&&observesDistributedSource(module.ast,
+        importedStrings.get(filename),trustedAmbientGlobals,seeds))return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Across an explicit closed-world set of ESM modules, rename properties of
  * direct named exported const-object literals and all proven import aliases.
@@ -2007,9 +2266,10 @@ function isInertEarlierValue(value,ownerStart,primitives) {
  * speculating about the complete JavaScript object graph.
  * @param {SourceFile[]} files
  * @param {string} seed
+ * @param {Set<string>} [trustedAmbientGlobals] Reviewed ambient names already checked by the caller.
  * @returns {{files:SourceFile[],objects:number,properties:number}}
  */
-function renameCrossFileProperties(files,seed) {
+function renameCrossFileProperties(files,seed,trustedAmbientGlobals=/** @type {Set<string>} */ (new Set())) {
   // Mixed executable formats can hide ESM consumers. The closed-world
   // integrator additionally promises that these explicitly declared inert
   // style/image/font assets are served with non-JavaScript MIME types and
@@ -2224,7 +2484,7 @@ function renameCrossFileProperties(files,seed) {
     if(observesFunctionSource(module.ast,verifiedStrings.get(module.file.path),
        verifiedClones.get(module.file.path),new Set(),
        verifiedPrimitives.get(module.file.path),verifiedUrlStatics.get(module.file.path)) ||
-       observesDistributedSource(module.ast,verifiedStrings.get(module.file.path)))return {files,objects:0,properties:0};
+       observesDistributedSource(module.ast,verifiedStrings.get(module.file.path),trustedAmbientGlobals))return {files,objects:0,properties:0};
     // An unknown key on a global object may resolve to Function, Worker,
     // importScripts or another untracked module loader. Track direct global
     // aliases conservatively, including assignments, before proving that all
@@ -3089,4 +3349,4 @@ function renameCrossFileProperties(files,seed) {
   }),objects,properties};
 }
 
-module.exports={renameCrossFileProperties,collectVerifiedImportedStrings,collectVerifiedImportedPrimitives,collectVerifiedImportedCloneAliases,collectVerifiedImportedUrlStaticAliases,collectImportedFunctionArrays};
+module.exports={renameCrossFileProperties,observesCrossModuleDistributedSource,collectVerifiedImportedStrings,collectVerifiedImportedPrimitives,collectVerifiedImportedCloneAliases,collectVerifiedImportedUrlStaticAliases,collectImportedFunctionArrays};

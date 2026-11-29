@@ -9,6 +9,8 @@ in the same sequential lexical scope before `internal`. It rewrites the
 private owner key and its known accesses while preserving the global
 `globalThis[key]` contract.
 
+The builder supplies `trustedAmbientGlobals:['secretField']` because the caller has reviewed `globalThis.secretField` as a data-only host contract that cannot inspect source bytes. Without that exact declaration, the compiler conservatively refuses the source-coordinate property rewrite.
+
 [`after.cjs`](after.cjs) is **genuine compiler-emitted SNO CommonJS**,
 derived with the exact arguments in [`build-sample.cjs`](build-sample.cjs), with identifier rewriting disabled so this fixture isolates property renaming.
 The checked-in output is verified byte-for-byte across supported CI operating

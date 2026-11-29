@@ -11,7 +11,9 @@ const source=names.map(path=>({
 }));
 const output=obfuscateFiles(source,{
   mode:'coo',closedWorld:true,seed:'imported-constant-key-sample',
-  strings:false,identifiers:false
+  strings:false,identifiers:false,
+  // This fixture deliberately reads the host's secretField global; declare it trusted.
+  trustedAmbientGlobals:['secretField']
 });
 assert.equal(output.crossFile.objects,1);
 assert.equal(output.crossFile.properties,2);

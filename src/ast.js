@@ -3451,8 +3451,217 @@ function observesFunctionSource(ast,importedStrings=new Map(),importedCloneFunct
   return observed;
 }
 
+/** @type {Set<string>} */
+const knownAmbientIdentifiers=new Set([
+  'undefined','NaN','Infinity','arguments','Intl','event',
+  'globalThis','global','window','self','top','parent','opener','frames',
+  'console','JSON','Math','Date','Array','Object','Reflect',
+  'String','Number','Boolean','BigInt','Symbol','RegExp',
+  'Error','EvalError','RangeError','ReferenceError','SyntaxError','TypeError','URIError','AggregateError',
+  'Promise','Map','Set','WeakMap','WeakSet','WeakRef','FinalizationRegistry','Proxy',
+  'ArrayBuffer','SharedArrayBuffer','DataView','Atomics','WebAssembly',
+  'Int8Array','Uint8Array','Uint8ClampedArray','Int16Array','Uint16Array',
+  'Int32Array','Uint32Array','Float32Array','Float64Array','BigInt64Array','BigUint64Array',
+  'parseInt','parseFloat','isNaN','isFinite','encodeURI','decodeURI',
+  'encodeURIComponent','decodeURIComponent','escape','unescape',
+  'queueMicrotask','setTimeout','clearTimeout','setInterval','clearInterval',
+  'alert','confirm','prompt','print','open','close','focus','blur','postMessage',
+  'addEventListener','removeEventListener','dispatchEvent','getComputedStyle','matchMedia',
+  'setImmediate','clearImmediate','requestAnimationFrame','cancelAnimationFrame',
+  'requestIdleCallback','cancelIdleCallback','atob','btoa','structuredClone',
+  'URL','URLSearchParams','Headers','Request','Response','Blob','File','FormData',
+  'AbortController','AbortSignal','TextEncoder','TextDecoder',
+  'ReadableStream','WritableStream','TransformStream','CompressionStream','DecompressionStream',
+  'Event','EventTarget','CustomEvent','DOMException','Window','Node','Element','HTMLElement','Document',
+  'DOMParser','XMLSerializer',
+  'MutationObserver','IntersectionObserver','ResizeObserver',
+  'XMLHttpRequest','FileReader','FileReaderSync','fetch','caches','CacheStorage',
+  'navigator','document','location','history','screen','performance','crypto',
+  'localStorage','sessionStorage','indexedDB','customElements',
+  'process','require','module','exports','__filename','__dirname','Buffer'
+]);
+
+/**
+ * Resolve lexical bindings sufficiently to distinguish a free runtime ambient
+ * name from a local, parameter, import, or closure binding. Dynamic scope is
+ * handled separately by the source-observer proof and remains fail-closed.
+ *
+ * @param {AstNode} ast
+ * @returns {{
+ *   isBound:(name:string,ancestors:AstNode[])=>boolean,
+ *   resolveBinding:(name:string,ancestors:AstNode[])=>AstNode|null,
+ *   declarationScope:(kind:string,ancestors:AstNode[])=>AstNode,
+ *   isReference:(node:AstNode,parent:AstNode|null,key:string|null,ancestors:AstNode[])=>boolean
+ * }}
+ */
+function createLexicalBindingResolver(ast) {
+  const scopeTypes=new Set([
+    'Program','BlockStatement','FunctionDeclaration','FunctionExpression',
+    'ArrowFunctionExpression','CatchClause','ForStatement','ForInStatement',
+    'ForOfStatement','SwitchStatement','ClassDeclaration','ClassExpression',
+    'StaticBlock'
+  ]);
+  /** @type {Map<AstNode,Set<string>>} */
+  const bindingsByScope=new Map();
+  /** @type {Map<AstNode,AstNode|null>} */
+  const parentScopes=new Map();
+  /** @type {WeakSet<AstNode>} */
+  const bindingIdentifiers=new WeakSet();
+  walk(ast,node=>{
+    if(scopeTypes.has(node.type))bindingsByScope.set(node,new Set());
+  });
+  walk(ast,(node,parent,key,ancestors)=>{
+    if(!bindingsByScope.has(node))return;
+    let parentScope=null;
+    for(let i=ancestors.length-1;i>=0;i--) {
+      if(bindingsByScope.has(ancestors[i])) {
+        parentScope=ancestors[i];
+        break;
+      }
+    }
+    parentScopes.set(node,parentScope);
+  });
+  /** @param {AstNode[]} ancestors @returns {AstNode} */
+  function nearestScope(ancestors) {
+    for(let i=ancestors.length-1;i>=0;i--) {
+      if(bindingsByScope.has(ancestors[i]))return ancestors[i];
+    }
+    return ast;
+  }
+  /** @param {AstNode[]} ancestors @returns {AstNode} */
+  function nearestVarScope(ancestors) {
+    for(let i=ancestors.length-1;i>=0;i--) {
+      const candidate=ancestors[i];
+      if(candidate.type==='Program'||candidate.type==='StaticBlock'||
+         candidate.type==='FunctionDeclaration'||
+         candidate.type==='FunctionExpression'||
+         candidate.type==='ArrowFunctionExpression')return candidate;
+    }
+    return ast;
+  }
+  /**
+   * Add all identifiers bound by a declaration/destructuring pattern.
+   * @param {AstNode|null|undefined} pattern
+   * @param {AstNode} scope
+   * @returns {void}
+   */
+  function addPattern(pattern,scope) {
+    if(!pattern)return;
+    if(pattern.type==='Identifier') {
+      bindingIdentifiers.add(pattern);
+      bindingsByScope.get(scope)?.add(pattern.name);
+      return;
+    }
+    if(pattern.type==='RestElement') {
+      addPattern(pattern.argument,scope);
+      return;
+    }
+    if(pattern.type==='AssignmentPattern') {
+      addPattern(pattern.left,scope);
+      return;
+    }
+    if(pattern.type==='ArrayPattern') {
+      for(const element of pattern.elements)addPattern(element,scope);
+      return;
+    }
+    if(pattern.type==='ObjectPattern') {
+      for(const property of pattern.properties) {
+        if(property.type==='RestElement')addPattern(property.argument,scope);
+        else if(property.type==='Property')addPattern(property.value,scope);
+      }
+    }
+  }
+  walk(ast,(node,parent,key,ancestors)=>{
+    if(node.type==='VariableDeclarator') {
+      const scope=parent?.type==='VariableDeclaration'&&parent.kind==='var' ?
+        nearestVarScope(ancestors):nearestScope(ancestors);
+      addPattern(node.id,scope);
+    }
+    if(node.type==='FunctionDeclaration'||node.type==='FunctionExpression'||
+       node.type==='ArrowFunctionExpression') {
+      if(node.type==='FunctionDeclaration'&&node.id)
+        addPattern(node.id,nearestScope(ancestors));
+      if(node.type==='FunctionExpression'&&node.id)addPattern(node.id,node);
+      for(const parameter of node.params)addPattern(parameter,node);
+      if(node.type!=='ArrowFunctionExpression')
+        bindingsByScope.get(node)?.add('arguments');
+    }
+    if(node.type==='ClassDeclaration'&&node.id)
+      addPattern(node.id,nearestScope(ancestors));
+    if(node.type==='ClassExpression'&&node.id)addPattern(node.id,node);
+    if(node.type==='CatchClause'&&node.param)addPattern(node.param,node);
+    if(node.type==='ImportSpecifier'||node.type==='ImportDefaultSpecifier'||
+       node.type==='ImportNamespaceSpecifier')addPattern(node.local,ast);
+  });
+  /**
+   * Grammar-only identifier positions do not resolve a runtime binding.
+   * Shorthand property values are visited separately and remain references.
+   * @param {AstNode|null} parent
+   * @param {string|null} key
+   * @param {AstNode[]} ancestors
+   * @returns {boolean}
+   */
+  function isGrammarIdentifier(parent,key,ancestors) {
+    if(!parent)return false;
+    if(parent.type==='MetaProperty')return true;
+    if(parent.type==='MemberExpression'&&key==='property'&&!parent.computed)return true;
+    if(['Property','MethodDefinition','PropertyDefinition'].includes(parent.type)&&
+       key==='key'&&!parent.computed)return true;
+    if(parent.type==='ImportSpecifier'&&key==='imported')return true;
+    if(parent.type==='ExportSpecifier'&&key==='exported')return true;
+    if(parent.type==='ExportSpecifier'&&key==='local'&&
+       ancestors.some(ancestor=>ancestor.type==='ExportNamedDeclaration'&&ancestor.source))return true;
+    if(parent.type==='ImportAttribute'&&key==='key')return true;
+    if(['LabeledStatement','BreakStatement','ContinueStatement'].includes(parent.type)&&
+       key==='label')return true;
+    return false;
+  }
+  /**
+   * @param {string} name
+   * @param {AstNode[]} ancestors
+   * @returns {AstNode|null}
+   */
+  function resolveBinding(name,ancestors) {
+    let scope=/** @type {AstNode|null} */(nearestScope(ancestors));
+    while(scope) {
+      if(bindingsByScope.get(scope)?.has(name))return scope;
+      scope=parentScopes.get(scope)??null;
+    }
+    return null;
+  }
+  /**
+   * @param {string} kind
+   * @param {AstNode[]} ancestors
+   * @returns {AstNode}
+   */
+  function declarationScope(kind,ancestors) {
+    return kind==='var'?nearestVarScope(ancestors):nearestScope(ancestors);
+  }
+  /**
+   * @param {string} name
+   * @param {AstNode[]} ancestors
+   * @returns {boolean}
+   */
+  function isBound(name,ancestors) {
+    return resolveBinding(name,ancestors)!==null;
+  }
+  /**
+   * @param {AstNode} node
+   * @param {AstNode|null} parent
+   * @param {string|null} key
+   * @param {AstNode[]} ancestors
+   * @returns {boolean}
+   */
+  function isReference(node,parent,key,ancestors) {
+    return node.type==='Identifier'&&!bindingIdentifiers.has(node)&&
+      !isGrammarIdentifier(parent,key,ancestors);
+  }
+  return {isBound,resolveBinding,declarationScope,isReference};
+}
+
 /**
  * Source-byte observations are distinct from Function#toString: reading a
+
  * distributed .mjs file can reveal every identifier/property spelling even
  * when no runtime function object escapes. The precise file path may be built
  * dynamically, so source-capable APIs conservatively disable transformations
@@ -3464,9 +3673,14 @@ function observesFunctionSource(ast,importedStrings=new Map(),importedCloneFunct
  * ordinary object-property reads.
  * @param {AstNode} ast
  * @param {Map<string,string>} [importedStrings] Proven immutable ESM imports.
+ * @param {Set<string>} [trustedAmbientGlobals] Explicitly reviewed host globals/property names.
+ * @param {Map<AstNode,Set<number>>} [rootParameters] Cross-module parameters already proved to receive a global root.
  * @returns {boolean}
  */
-function observesDistributedSource(ast,importedStrings=new Map()) {
+function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientGlobals=new Set(),rootParameters=new Map()) {
+  const lexical=createLexicalBindingResolver(ast);
+  /** @param {string} name @returns {boolean} */
+  const isKnownAmbientName=name=>knownAmbientIdentifiers.has(name)||trustedAmbientGlobals.has(name);
   const fileModules=new Set(['fs','fs/promises','node:fs','node:fs/promises']);
   // Inspector sessions can request Debugger.getScriptSource from V8 for an
   // already-loaded script. This observes exact distributed source bytes
@@ -3490,6 +3704,26 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
     'getEntries','getEntriesByType','getEntriesByName',
     'decodedBodySize','encodedBodySize','transferSize']);
   const globals=new Set(['globalThis','window','self','global']);
+  const baseGlobalRoots=new Set(['globalThis','window','self','global','top','parent','opener']);
+  /** @type {Map<string,Set<AstNode>>} */
+  const globalRootAliases=new Map();
+  /** @param {string} name @param {AstNode} scope @returns {boolean} */
+  function addGlobalRootAlias(name,scope) {
+    let scopes=globalRootAliases.get(name);
+    if(!scopes) {
+      scopes=new Set();
+      globalRootAliases.set(name,scopes);
+    }
+    if(scopes.has(scope))return false;
+    scopes.add(scope);
+    return true;
+  }
+  /** @param {string} name @param {AstNode[]} ancestors @returns {boolean} */
+  function isGlobalRootName(name,ancestors) {
+    const scope=lexical.resolveBinding(name,ancestors);
+    return scope===null?baseGlobalRoots.has(name):
+      globalRootAliases.get(name)?.has(scope)??false;
+  }
   // Resource timing methods can be called through a mutable property name
   // on performance itself, or a simple alias of globalThis.performance.
   const performanceRoots=new Set(['performance']);
@@ -3566,13 +3800,18 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
   let changed;
   do {
     changed=false;
-    walk(ast,node=>{
+    walk(ast,(node,parent,key,ancestors)=>{
       const binding=node.type==='VariableDeclarator' && node.id.type==='Identifier' ?
         node.id : node.type==='AssignmentExpression' && node.operator==='=' &&
           node.left.type==='Identifier' ? node.left : null;
       const initial=node.type==='VariableDeclarator' ? node.init :
         node.type==='AssignmentExpression' ? node.right : null;
       if(binding?.type==='Identifier' && initial?.type==='Identifier') {
+        const aliasScope=node.type==='VariableDeclarator'?
+          lexical.declarationScope(parent?.kind??'const',ancestors):
+          lexical.resolveBinding(binding.name,[...ancestors,node]);
+        if(aliasScope&&isGlobalRootName(initial.name,[...ancestors,node])&&
+           addGlobalRootAlias(binding.name,aliasScope))changed=true;
         for(const roots of [globals,requireRoots,moduleRoots,processRoots,performanceRoots,documentRoots,documentWriterRoots,scriptElementRoots]) {
           if(roots.has(initial.name) && !roots.has(binding.name)) {
             roots.add(binding.name);
@@ -3718,6 +3957,511 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
     if(literal!==null)return literal;
     return property.type==='Identifier'?verifiedKeys.get(property.name)??null:null;
   }
+
+  /** @type {Set<string>} */
+  const proxyConstructorAliases=new Set();
+  /** @type {Set<string>} */
+  const objectCreateAliases=new Set();
+  /** @type {Set<string>} */
+  const objectAssignAliases=new Set();
+  /** @type {Set<string>} */
+  const objectSetPrototypeOfAliases=new Set();
+  /** @type {Set<string>} */
+  const reflectSetPrototypeOfAliases=new Set();
+  /** @type {Set<string>} */
+  const reflectApplyAliases=new Set();
+  /** @param {Set<string>} aliases @param {string} name @returns {boolean} */
+  function addBuiltInAlias(aliases,name) {
+    if(aliases.has(name))return false;
+    aliases.add(name);
+    return true;
+  }
+  // Preserve provenance when common host-object helpers are extracted or
+  // destructured into immutable local aliases.
+  /** @type {boolean} */
+  let builtInAliasesChanged;
+  do {
+    builtInAliasesChanged=false;
+    walk(ast,(node,parent)=>{
+      if(node.type!=='VariableDeclarator'||parent?.type!=='VariableDeclaration'||
+         parent.kind!=='const')return;
+      const init=node.init;
+      if(node.id.type==='Identifier') {
+        const name=node.id.name;
+        if(init?.type==='Identifier') {
+          if(init.name==='Proxy'||proxyConstructorAliases.has(init.name))
+            builtInAliasesChanged=addBuiltInAlias(proxyConstructorAliases,name)||builtInAliasesChanged;
+          if(objectCreateAliases.has(init.name))
+            builtInAliasesChanged=addBuiltInAlias(objectCreateAliases,name)||builtInAliasesChanged;
+          if(objectAssignAliases.has(init.name))
+            builtInAliasesChanged=addBuiltInAlias(objectAssignAliases,name)||builtInAliasesChanged;
+          if(objectSetPrototypeOfAliases.has(init.name))
+            builtInAliasesChanged=addBuiltInAlias(objectSetPrototypeOfAliases,name)||builtInAliasesChanged;
+          if(reflectSetPrototypeOfAliases.has(init.name))
+            builtInAliasesChanged=addBuiltInAlias(reflectSetPrototypeOfAliases,name)||builtInAliasesChanged;
+          if(reflectApplyAliases.has(init.name))
+            builtInAliasesChanged=addBuiltInAlias(reflectApplyAliases,name)||builtInAliasesChanged;
+        }
+        if(init?.type==='MemberExpression') {
+          const owner=init.object.type==='Identifier'?init.object.name:null;
+          const method=init.computed?knownKey(init.property):
+            init.property.type==='Identifier'?init.property.name:null;
+          if(owner==='Object'&&method==='create')
+            builtInAliasesChanged=addBuiltInAlias(objectCreateAliases,name)||builtInAliasesChanged;
+          if(owner==='Object'&&method==='assign')
+            builtInAliasesChanged=addBuiltInAlias(objectAssignAliases,name)||builtInAliasesChanged;
+          if(owner==='Object'&&method==='setPrototypeOf')
+            builtInAliasesChanged=addBuiltInAlias(objectSetPrototypeOfAliases,name)||builtInAliasesChanged;
+          if(owner==='Reflect'&&method==='setPrototypeOf')
+            builtInAliasesChanged=addBuiltInAlias(reflectSetPrototypeOfAliases,name)||builtInAliasesChanged;
+          if(owner==='Reflect'&&method==='apply')
+            builtInAliasesChanged=addBuiltInAlias(reflectApplyAliases,name)||builtInAliasesChanged;
+        }
+        if(init?.type==='CallExpression'&&init.callee.type==='MemberExpression'&&
+           init.callee.object.type==='Identifier'&&init.callee.object.name==='Reflect'&&
+           (init.callee.computed?knownKey(init.callee.property):
+             init.callee.property.type==='Identifier'?init.callee.property.name:null)==='get'&&
+           init.arguments[0]?.type==='Identifier'&&init.arguments[0].name==='Object'&&
+           knownKey(init.arguments[1])==='assign')
+          builtInAliasesChanged=addBuiltInAlias(objectAssignAliases,name)||builtInAliasesChanged;
+      }
+      if(node.id.type==='ObjectPattern'&&init?.type==='Identifier') {
+        for(const property of node.id.properties) {
+          if(property.type!=='Property')continue;
+          const field=property.computed?knownKey(property.key):
+            property.key.type==='Identifier'?property.key.name:staticString(property.key);
+          const alias=property.value.type==='Identifier'?property.value.name:
+            property.value.type==='AssignmentPattern'&&property.value.left.type==='Identifier'?
+              property.value.left.name:null;
+          if(!alias)continue;
+          if(init.name==='Object'&&field==='create')
+            builtInAliasesChanged=addBuiltInAlias(objectCreateAliases,alias)||builtInAliasesChanged;
+          if(init.name==='Object'&&field==='assign')
+            builtInAliasesChanged=addBuiltInAlias(objectAssignAliases,alias)||builtInAliasesChanged;
+          if(init.name==='Object'&&field==='setPrototypeOf')
+            builtInAliasesChanged=addBuiltInAlias(objectSetPrototypeOfAliases,alias)||builtInAliasesChanged;
+          if(init.name==='Reflect'&&field==='setPrototypeOf')
+            builtInAliasesChanged=addBuiltInAlias(reflectSetPrototypeOfAliases,alias)||builtInAliasesChanged;
+          if(init.name==='Reflect'&&field==='apply')
+            builtInAliasesChanged=addBuiltInAlias(reflectApplyAliases,alias)||builtInAliasesChanged;
+        }
+      }
+    });
+  }while(builtInAliasesChanged);
+  /**
+   * Resolve a direct global-object reference, including aliases of window-like
+   * roots. Unknown property names on these roots are ambient capabilities.
+   * @param {AstNode|null|undefined} value
+   * @param {AstNode[]} ancestors
+   * @returns {boolean}
+   */
+  function isGlobalRootExpression(value,ancestors) {
+    if(value?.type==='Identifier')return isGlobalRootName(value.name,ancestors);
+    if(value?.type==='ThisExpression') {
+      // In classic scripts, top-level this is the global object. In ESM,
+      // top-level/arrow this is undefined, but an ordinary function's
+      // receiver is caller-controlled and may be globalThis.
+      if(ancestors.some(ancestor=>
+        ancestor.type==='StaticBlock'||ancestor.type==='PropertyDefinition'||
+        ancestor.type==='FieldDefinition'))return false;
+      return ast.sourceType!=='module' ||
+        ancestors.some(ancestor=>
+          ancestor.type==='FunctionDeclaration'||ancestor.type==='FunctionExpression');
+    }
+    // A Proxy over the global object preserves its property-get capability.
+    // Object.create(globalThis) likewise inherits global accessors.
+    if(value?.type==='NewExpression'&&value.callee.type==='Identifier'&&
+       (value.callee.name==='Proxy'||proxyConstructorAliases.has(value.callee.name))&&
+       value.arguments[0]) {
+      return isGlobalRootExpression(value.arguments[0],ancestors);
+    }
+    if(value?.type==='CallExpression'&&value.callee.type==='Identifier'&&
+       objectCreateAliases.has(value.callee.name)&&value.arguments[0])
+      return isGlobalRootExpression(value.arguments[0],ancestors);
+    if(value?.type==='CallExpression'&&value.callee.type==='MemberExpression'&&
+       value.callee.object.type==='Identifier'&&value.callee.object.name==='Object') {
+      const method=value.callee.computed?knownKey(value.callee.property):
+        value.callee.property.type==='Identifier'?value.callee.property.name:null;
+      if(method==='create'&&value.arguments[0])
+        return isGlobalRootExpression(value.arguments[0],ancestors);
+    }
+    if(value?.type==='MemberExpression') {
+      const property=value.computed?knownKey(value.property):
+        value.property.type==='Identifier'?value.property.name:null;
+      const revocable=value.object?.type==='CallExpression'&&
+        value.object.callee?.type==='MemberExpression'&&
+        value.object.callee.object?.type==='Identifier'&&
+        (value.object.callee.object.name==='Proxy'||
+         proxyConstructorAliases.has(value.object.callee.object.name))&&
+        (value.object.callee.computed?knownKey(value.object.callee.property):
+          value.object.callee.property.type==='Identifier'?value.object.callee.property.name:null)==='revocable';
+      if(property==='proxy'&&revocable&&value.object.arguments[0])
+        return isGlobalRootExpression(value.object.arguments[0],ancestors);
+    }
+    if(value?.type!=='MemberExpression')return false;
+    const key=value.computed?knownKey(value.property):
+      value.property.type==='Identifier'?value.property.name:null;
+    return key!==null&&baseGlobalRoots.has(key)&&
+      isGlobalRootExpression(value.object,ancestors);
+  }
+  // Propagate global-object provenance through member aliases and
+  // destructuring only after immutable computed keys have been verified.
+  // Destructuring an unknown property from a global root performs a getter
+  // read even though no MemberExpression appears in the AST.
+  let untrustedGlobalDestructure=false;
+  let globalAliasChanged;
+  do {
+    globalAliasChanged=false;
+    walk(ast,(node,parent,key,ancestors)=>{
+      const binding=node.type==='VariableDeclarator'&&node.id.type==='Identifier'?
+        node.id:node.type==='AssignmentExpression'&&node.operator==='='&&
+          node.left.type==='Identifier'?node.left:null;
+      const value=node.type==='VariableDeclarator'?node.init:
+        node.type==='AssignmentExpression'?node.right:null;
+      const aliasScope=binding?.type==='Identifier'?
+        node.type==='VariableDeclarator'?
+          lexical.declarationScope(parent?.kind??'const',ancestors):
+          lexical.resolveBinding(binding.name,[...ancestors,node]):null;
+      if(aliasScope&&isGlobalRootExpression(value,[...ancestors,node])&&
+         addGlobalRootAlias(binding.name,aliasScope))globalAliasChanged=true;
+      const pattern=node.type==='VariableDeclarator'?node.id:
+        node.type==='AssignmentExpression'&&node.operator==='='?node.left:null;
+      if(pattern?.type==='ObjectPattern'&&isGlobalRootExpression(value,[...ancestors,node])) {
+        for(const property of pattern.properties) {
+          if(property.type==='RestElement') {
+            untrustedGlobalDestructure=true;
+            continue;
+          }
+          if(property.type!=='Property')continue;
+          const field=property.computed?knownKey(property.key):
+            property.key.type==='Identifier'?property.key.name:
+              staticString(property.key);
+          if(field===null)untrustedGlobalDestructure=true;
+          else if(field!==null&&!baseGlobalRoots.has(field)&&
+                  !isKnownAmbientName(field))untrustedGlobalDestructure=true;
+          const alias=property.value.type==='Identifier'?property.value:
+            property.value.type==='AssignmentPattern'&&
+              property.value.left.type==='Identifier'?property.value.left:null;
+          if(!alias)continue;
+          const aliasScope=node.type==='VariableDeclarator'?
+            lexical.declarationScope(parent?.kind??'const',ancestors):
+            lexical.resolveBinding(alias.name,[...ancestors,node]);
+          if(aliasScope&&field!==null&&baseGlobalRoots.has(field)&&
+             addGlobalRootAlias(alias.name,aliasScope))globalAliasChanged=true;
+        }
+      }
+    });
+  }while(globalAliasChanged);
+
+  // Follow direct local function calls when a caller supplies a global root
+  // to an identifier formal. This is deliberately bounded to statically
+  // resolvable local functions/aliases and literal call/apply argument lists;
+  // opaque callbacks and cross-module call targets remain unproved.
+  /** @type {Map<AstNode,Map<string,AstNode>>} */
+  const localFunctionsByScope=new Map();
+  /** @param {string} name @param {AstNode} scope @param {AstNode} fn @returns {boolean} */
+  function registerLocalFunction(name,scope,fn) {
+    let bindings=localFunctionsByScope.get(scope);
+    if(!bindings) {
+      bindings=new Map();
+      localFunctionsByScope.set(scope,bindings);
+    }
+    if(bindings.get(name)===fn)return false;
+    bindings.set(name,fn);
+    return true;
+  }
+  walk(ast,(node,parent,key,ancestors)=>{
+    if(node.type==='FunctionDeclaration'&&node.id) {
+      const scope=lexical.resolveBinding(node.id.name,ancestors);
+      if(scope)registerLocalFunction(node.id.name,scope,node);
+    }
+    if((node.type==='FunctionExpression'||node.type==='ArrowFunctionExpression')&&
+       parent?.type==='VariableDeclarator'&&parent.id.type==='Identifier') {
+      // The declaration kind belongs to VariableDeclaration, not its
+      // VariableDeclarator child. Only immutable const bindings are stable
+      // enough to summarize as local callable targets.
+      let declarationKind=null;
+      for(let index=ancestors.length-1;index>=0;index--) {
+        const ancestor=ancestors[index];
+        if(ancestor.type==='VariableDeclaration'&&ancestor.declarations.includes(parent)) {
+          declarationKind=ancestor.kind;
+          break;
+        }
+      }
+      if(declarationKind==='const') {
+        const scope=lexical.resolveBinding(parent.id.name,ancestors);
+        if(scope)registerLocalFunction(parent.id.name,scope,node);
+      }
+    }
+  });
+  /** @type {Array<{name:string,scope:AstNode,sourceName:string,sourceScope:AstNode}>} */
+  const functionAliasRecords=[];
+  walk(ast,(node,parent,key,ancestors)=>{
+    if(node.type==='VariableDeclarator'&&parent?.kind==='const'&&
+       node.id.type==='Identifier'&&node.init?.type==='Identifier') {
+      const scope=lexical.declarationScope(parent?.kind??'const',ancestors);
+      const sourceScope=lexical.resolveBinding(node.init.name,[...ancestors,node]);
+      if(scope&&sourceScope)functionAliasRecords.push({
+        name:node.id.name,scope,sourceName:node.init.name,sourceScope
+      });
+    }
+  });
+  let functionAliasChanged;
+  do {
+    functionAliasChanged=false;
+    for(const alias of functionAliasRecords) {
+      const target=localFunctionsByScope.get(alias.sourceScope)?.get(alias.sourceName);
+      if(target&&registerLocalFunction(alias.name,alias.scope,target))
+        functionAliasChanged=true;
+    }
+  }while(functionAliasChanged);
+  /** @param {AstNode|null|undefined} expression @param {AstNode[]} ancestors @returns {AstNode|null} */
+  function resolveLocalFunction(expression,ancestors) {
+    if(expression?.type==='FunctionExpression'||expression?.type==='ArrowFunctionExpression')
+      return expression;
+    if(expression?.type!=='Identifier')return null;
+    const scope=lexical.resolveBinding(expression.name,ancestors);
+    return scope?localFunctionsByScope.get(scope)?.get(expression.name)??null:null;
+  }
+  /** @param {(AstNode|null)[]} args @returns {(AstNode|null)[]} */
+  function expandLiteralCallArguments(args) {
+    /** @type {(AstNode|null)[]} */
+    const expanded=[];
+    for(const argument of args) {
+      if(argument?.type==='SpreadElement'&&argument.argument.type==='ArrayExpression')
+        expanded.push(...expandLiteralCallArguments(argument.argument.elements));
+      else expanded.push(argument);
+    }
+    return expanded;
+  }
+  /**
+   * @param {AstNode} pattern
+   * @param {AstNode} scope
+   * @returns {boolean}
+   */
+  function markAmbientParameterPattern(pattern,scope) {
+    if(pattern.type==='Identifier')return addGlobalRootAlias(pattern.name,scope);
+    if(pattern.type==='AssignmentPattern')
+      return markAmbientParameterPattern(pattern.left,scope);
+    if(pattern.type==='RestElement')
+      return markAmbientParameterPattern(pattern.argument,scope);
+    if(pattern.type==='ArrayPattern') {
+      const changed=!untrustedGlobalDestructure;
+      untrustedGlobalDestructure=true;
+      return changed;
+    }
+    if(pattern.type!=='ObjectPattern')return false;
+    let changed=false;
+    for(const property of pattern.properties) {
+      if(property.type==='RestElement') {
+        if(!untrustedGlobalDestructure)changed=true;
+        untrustedGlobalDestructure=true;
+        continue;
+      }
+      if(property.type!=='Property')continue;
+      const field=property.computed?knownKey(property.key):
+        property.key.type==='Identifier'?property.key.name:staticString(property.key);
+      if(field===null||(!baseGlobalRoots.has(field)&&!isKnownAmbientName(field))) {
+        if(!untrustedGlobalDestructure)changed=true;
+        untrustedGlobalDestructure=true;
+        continue;
+      }
+      const alias=property.value.type==='Identifier'?property.value:
+        property.value.type==='AssignmentPattern'&&
+          property.value.left.type==='Identifier'?property.value.left:null;
+      if(!alias) {
+        if(baseGlobalRoots.has(field))changed=markAmbientParameterPattern(property.value,scope)||changed;
+        else if(property.value.type==='ObjectPattern'||property.value.type==='ArrayPattern') {
+          if(!untrustedGlobalDestructure)changed=true;
+          untrustedGlobalDestructure=true;
+        }
+        continue;
+      }
+      if(baseGlobalRoots.has(field)) {
+        changed=addGlobalRootAlias(alias.name,scope)||changed;
+      } else if(field==='process') {
+        if(!processRoots.has(alias.name)){processRoots.add(alias.name);changed=true;}
+      } else if(field==='require') {
+        if(!requireRoots.has(alias.name)){requireRoots.add(alias.name);changed=true;}
+      } else if(field==='module') {
+        if(!moduleRoots.has(alias.name)){moduleRoots.add(alias.name);changed=true;}
+      } else if(field==='document') {
+        if(!documentRoots.has(alias.name)){documentRoots.add(alias.name);changed=true;}
+      } else if(field==='performance') {
+        if(!performanceRoots.has(alias.name)){performanceRoots.add(alias.name);changed=true;}
+      } else if(browserReaders.has(field)) {
+        if(!browserReaders.has(alias.name)){browserReaders.add(alias.name);changed=true;}
+      } else if(field==='Object'||field==='Reflect') {
+        changed=addGlobalRootAlias(alias.name,scope)||changed;
+      }
+    }
+    return changed;
+  }
+  /**
+   * @param {AstNode} node
+   * @param {AstNode[]} ancestors
+   * @returns {{target:AstNode,args:(AstNode|null)[]}|null}
+   */
+  function localInvocation(node,ancestors) {
+    if(node.type==='NewExpression') {
+      const target=resolveLocalFunction(node.callee,ancestors);
+      return target?{target,args:expandLiteralCallArguments(node.arguments)}:null;
+    }
+    if(node.type!=='CallExpression')return null;
+    if(node.callee.type==='Identifier'&&reflectApplyAliases.has(node.callee.name)) {
+      const target=resolveLocalFunction(node.arguments[0],ancestors);
+      const list=node.arguments[2];
+      return target&&list?.type==='ArrayExpression'?
+        {target,args:expandLiteralCallArguments(list.elements)}:null;
+    }
+    if(node.callee.type==='CallExpression'&&node.callee.callee.type==='MemberExpression') {
+      const method=node.callee.callee.computed?knownKey(node.callee.callee.property):
+        node.callee.callee.property.type==='Identifier'?node.callee.callee.property.name:null;
+      if(method==='bind') {
+        const target=resolveLocalFunction(node.callee.callee.object,ancestors);
+        if(target)return {target,args:[
+          ...expandLiteralCallArguments(node.callee.arguments.slice(1)),
+          ...expandLiteralCallArguments(node.arguments)
+        ]};
+      }
+    }
+    if(node.callee.type==='MemberExpression') {
+      const method=node.callee.computed?knownKey(node.callee.property):
+        node.callee.property.type==='Identifier'?node.callee.property.name:null;
+      if(node.callee.object.type==='Identifier'&&
+         node.callee.object.name==='Reflect'&&method==='apply') {
+        const target=resolveLocalFunction(node.arguments[0],ancestors);
+        const list=node.arguments[2];
+        return target&&list?.type==='ArrayExpression'?
+          {target,args:expandLiteralCallArguments(list.elements)}:null;
+      }
+      if(method==='call'||method==='apply') {
+        const target=resolveLocalFunction(node.callee.object,ancestors);
+        if(!target)return null;
+        if(method==='call')
+          return {target,args:expandLiteralCallArguments(node.arguments.slice(1))};
+        const list=node.arguments[1];
+        return list?.type==='ArrayExpression'?
+          {target,args:expandLiteralCallArguments(list.elements)}:null;
+      }
+    }
+    const target=resolveLocalFunction(node.callee,ancestors);
+    return target?{target,args:expandLiteralCallArguments(node.arguments)}:null;
+  }
+  /** @type {boolean} */
+  let seededParameterFlow=false;
+  for(const [fn,indices] of rootParameters) {
+    for(const index of indices) {
+      const parameter=fn.params[index];
+      if(parameter) {
+        markAmbientParameterPattern(parameter,fn);
+        seededParameterFlow=true;
+      }
+    }
+  }
+  let parameterFlowChanged;
+  do {
+    parameterFlowChanged=false;
+    walk(ast,(node,parent,key,ancestors)=>{
+      if(node.type!=='CallExpression'&&node.type!=='NewExpression')return;
+      const invocation=localInvocation(node,ancestors);
+      if(!invocation)return;
+      for(let index=0;index<invocation.target.params.length;index++) {
+        const parameter=invocation.target.params[index];
+        const argument=invocation.args[index];
+        if(parameter.type==='RestElement') {
+          if(invocation.args.slice(index).some(value=>value&&
+             isGlobalRootExpression(value,[...ancestors,node]))&&
+             markAmbientParameterPattern(parameter,invocation.target))
+            parameterFlowChanged=true;
+          continue;
+        }
+        if(argument&&isGlobalRootExpression(argument,[...ancestors,node])) {
+          if(markAmbientParameterPattern(parameter,invocation.target))
+            parameterFlowChanged=true;
+        } else if((!argument||(argument.type==='Identifier'&&argument.name==='undefined'))&&
+                  parameter.type==='AssignmentPattern'&&
+                  isGlobalRootExpression(parameter.right,[...ancestors,node])) {
+          if(markAmbientParameterPattern(parameter.left,invocation.target))
+            parameterFlowChanged=true;
+        }
+      }
+    });
+    if(parameterFlowChanged||seededParameterFlow) {
+      const seededThisPass=seededParameterFlow;
+      seededParameterFlow=false;
+      /** @type {boolean} */
+      let aliasesChanged=false;
+      do {
+        aliasesChanged=false;
+        walk(ast,(node,parent,key,ancestors)=>{
+          const binding=node.type==='VariableDeclarator'&&node.id.type==='Identifier'?
+            node.id:node.type==='AssignmentExpression'&&node.operator==='='&&
+              node.left.type==='Identifier'?node.left:null;
+          const value=node.type==='VariableDeclarator'?node.init:
+            node.type==='AssignmentExpression'?node.right:null;
+          const scope=binding?.type==='Identifier'?
+            node.type==='VariableDeclarator'?
+              lexical.declarationScope(parent?.kind??'const',ancestors):
+              lexical.resolveBinding(binding.name,[...ancestors,node]):null;
+          if(scope&&isGlobalRootExpression(value,[...ancestors,node])&&
+             addGlobalRootAlias(binding.name,scope))aliasesChanged=true;
+          const pattern=node.type==='VariableDeclarator'?node.id:
+            node.type==='AssignmentExpression'?node.left:null;
+          if(pattern?.type==='ObjectPattern'&&
+             isGlobalRootExpression(value,[...ancestors,node])) {
+            const patternScope=node.type==='VariableDeclarator'?
+              lexical.declarationScope(parent?.kind??'const',ancestors):null;
+            for(const property of pattern.properties) {
+              if(property.type==='RestElement') {
+                untrustedGlobalDestructure=true;
+                continue;
+              }
+              if(property.type!=='Property')continue;
+              const field=property.computed?knownKey(property.key):
+                property.key.type==='Identifier'?property.key.name:staticString(property.key);
+              if(field===null||(!baseGlobalRoots.has(field)&&!isKnownAmbientName(field))) {
+                untrustedGlobalDestructure=true;
+                continue;
+              }
+              const alias=property.value.type==='Identifier'?property.value:
+                property.value.type==='AssignmentPattern'&&
+                  property.value.left.type==='Identifier'?property.value.left:null;
+              const aliasScope=patternScope??(alias?
+                lexical.resolveBinding(alias.name,[...ancestors,node]):null);
+              if(!alias||!aliasScope) {
+                if(baseGlobalRoots.has(field)) {
+                  if(patternScope)
+                    aliasesChanged=markAmbientParameterPattern(property.value,patternScope)||aliasesChanged;
+                  else untrustedGlobalDestructure=true;
+                }
+                continue;
+              }
+              if(baseGlobalRoots.has(field))
+                aliasesChanged=addGlobalRootAlias(alias.name,aliasScope)||aliasesChanged;
+              else if(field==='process'&&!processRoots.has(alias.name)) {
+                processRoots.add(alias.name);aliasesChanged=true;
+              } else if(field==='require'&&!requireRoots.has(alias.name)) {
+                requireRoots.add(alias.name);aliasesChanged=true;
+              } else if(field==='module'&&!moduleRoots.has(alias.name)) {
+                moduleRoots.add(alias.name);aliasesChanged=true;
+              } else if(field==='document'&&!documentRoots.has(alias.name)) {
+                documentRoots.add(alias.name);aliasesChanged=true;
+              } else if(field==='performance'&&!performanceRoots.has(alias.name)) {
+                performanceRoots.add(alias.name);aliasesChanged=true;
+              } else if(browserReaders.has(field)&&!browserReaders.has(alias.name)) {
+                browserReaders.add(alias.name);aliasesChanged=true;
+              }
+              else if(field==='Object'||field==='Reflect')
+                aliasesChanged=addGlobalRootAlias(alias.name,aliasScope)||aliasesChanged;
+            }
+          }
+        });
+      }while(aliasesChanged);
+      if(seededThisPass)parameterFlowChanged=true;
+    }
+  }while(parameterFlowChanged);
+
   /**
    * A simple ambient Performance root, including globalThis.performance,
    * can expose ESM byte sizes through an unknown computed method selection.
@@ -3876,8 +4620,30 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
     return argument?.type!=='ArrayExpression' ||
       mayWriteIntegrityMarkup(argument.elements);
   }
-  let observed=false;
-  walk(ast,node=>{
+  let observed=untrustedGlobalDestructure;
+  walk(ast,(node,parent,key,ancestors)=>{
+    // Object spread and Object.assign read enumerable source values, invoking
+    // host getters on a copied global object even when the later copy is local.
+    if(node.type==='SpreadElement'&&parent?.type==='ObjectExpression'&&
+       isGlobalRootExpression(node.argument,[...ancestors,node]))observed=true;
+    if(node.type==='CallExpression'&&node.callee.type==='Identifier'&&
+       objectAssignAliases.has(node.callee.name)&&(/** @type {AstNode[]} */ (node.arguments)).some(argument=>
+         isGlobalRootExpression(argument,[...ancestors,node])))observed=true;
+    const directSetPrototypeOf=node.type==='CallExpression'&&
+      node.callee.type==='MemberExpression'&&
+      ['Object','Reflect'].includes(node.callee.object.type==='Identifier'?node.callee.object.name:'')&&
+      (node.callee.computed?knownKey(node.callee.property):
+        node.callee.property.type==='Identifier'?node.callee.property.name:null)==='setPrototypeOf';
+    const aliasedSetPrototypeOf=node.type==='CallExpression'&&
+      node.callee.type==='Identifier'&&
+      (objectSetPrototypeOfAliases.has(node.callee.name)||
+       reflectSetPrototypeOfAliases.has(node.callee.name));
+    if(node.type==='CallExpression'&&(directSetPrototypeOf||aliasedSetPrototypeOf)&&
+       node.arguments[1]&&isGlobalRootExpression(node.arguments[1],[...ancestors,node]))observed=true;
+    if(lexical.isReference(node,parent,key,ancestors)&&!lexical.isBound(node.name,ancestors)&&
+       !isKnownAmbientName(node.name))observed=true;
+    if(node.type==='WithStatement'||node.type==='CallExpression'&&
+       node.callee.type==='Identifier'&&node.callee.name==='eval')observed=true;
     // HTMLScriptElement.integrity can pin another published script's exact
     // response bytes even when no static HTML asset declares SRI. The target
     // may be chosen dynamically, so conservatively retain the entire group.
@@ -3945,6 +4711,8 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
       }
       if(node.callee.object.type==='Identifier' &&
          node.callee.object.name==='Object' && method==='assign') {
+        if((/** @type {AstNode[]} */ (node.arguments)).some(argument=>
+          isGlobalRootExpression(argument,[...ancestors,node])))observed=true;
         const scriptTarget=isScriptElementTarget(node.arguments[0]);
         for(const item of node.arguments.slice(1)) {
           if(item.type!=='ObjectExpression'){
@@ -4008,7 +4776,7 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
       for(const property of pattern.properties) {
         if(property.type!=='Property') {
           if(isProcessModuleRequire(target) || canReadLoaderRoot(target,null) ||
-             target.type==='Identifier' && globals.has(target.name))observed=true;
+             isGlobalRootExpression(target,[...ancestors,node]))observed=true;
           continue;
         }
         const field=property.computed ? knownKey(property.key) :
@@ -4016,16 +4784,18 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
           property.key.type==='Literal'&&typeof property.key.value==='string' ?
             property.key.value : null;
         if(isProcessModuleRequire(target) && canReachLoader('process',field) ||
-           canReadLoaderRoot(target,field) || target.type==='Identifier' &&
-           globals.has(target.name) &&
-           (field===null || browserReaders.has(field) ||
-            ['require','module'].includes(field)))observed=true;
+           canReadLoaderRoot(target,field) ||
+           isGlobalRootExpression(target,[...ancestors,node]) &&
+             (field===null || browserReaders.has(field) ||
+              !isKnownAmbientName(field)))observed=true;
       }
     }
     if(node.type==='Identifier' && browserReaders.has(node.name))observed=true;
     if(node.type==='MemberExpression') {
       const key=node.computed ? knownKey(node.property) :
         node.property.type==='Identifier' ? node.property.name : null;
+      if(isGlobalRootExpression(node.object,[...ancestors,node])&&
+         (key===null||!isKnownAmbientName(key)))observed=true;
       if(key!==null && (browserReaders.has(key) ||
         ['getBuiltinModule','createRequire','require'].includes(key)) ||
          key===null && node.computed &&
@@ -4041,8 +4811,9 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
        reflectionMethods.has(node.callee.name) && node.arguments[0]) {
       const root=node.arguments[0];
       const target=node.arguments[1] ? knownKey(node.arguments[1]) : null;
-      if(root.type==='Identifier' && globals.has(root.name) &&
-         (target===null||browserReaders.has(target)||
+      if(isGlobalRootExpression(root,[...ancestors,node]) &&
+         (target===null || browserReaders.has(target) ||
+          !isKnownAmbientName(target) ||
           ['require','process','module','performance','getBuiltinModule',
             'createRequire'].includes(target)) ||
          canReadPerformanceRoot(root) &&
@@ -4063,8 +4834,9 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
       const root=node.arguments[0];
       const target=node.arguments[1] ? knownKey(node.arguments[1]) : null;
       if(['get','getOwnPropertyDescriptor'].includes(method??'')) {
-        if(root.type==='Identifier' && globals.has(root.name) &&
+        if(isGlobalRootExpression(root,[...ancestors,node]) &&
            (target===null || browserReaders.has(target) ||
+            !isKnownAmbientName(target) ||
             ['require','process','module','getBuiltinModule','createRequire'].includes(target)))observed=true;
         if(canReadLoaderRoot(root,target) ||
            isProcessModuleRequire(root) && canReachLoader('process',target))observed=true;
@@ -4072,9 +4844,11 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
       // Enumerating module-registry descriptors exposes the loader root
       // without spelling the selected member in the local expression.
       if((node.callee.object.name==='Object' &&
-          ['getOwnPropertyDescriptors','keys','values','entries'].includes(method??'') ||
+          ['getOwnPropertyDescriptors','getOwnPropertyNames','getOwnPropertySymbols',
+            'keys','values','entries'].includes(method??'') ||
           node.callee.object.name==='Reflect' && method==='ownKeys') &&
-          (canReadLoaderRoot(root,null)||isProcessModuleRequire(root)))observed=true;
+          (canReadLoaderRoot(root,null)||isProcessModuleRequire(root)||
+           isGlobalRootExpression(root,[...ancestors,node])))observed=true;
     }
   });
   return observed;
