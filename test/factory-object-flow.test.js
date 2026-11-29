@@ -255,3 +255,25 @@ test('direct exported factory closure reader remains source-identical and unrena
   assert.equal(transformed.files[1].code,input[1].code);
 });
 
+
+test('factory helper escaping through an exported closure remains source-identical and unrenamed in all modes',()=>{
+  const input=[
+    {path:'state.mjs',sourceType:'module',code:
+      'function make(){return {secretValue:29,otherValue:12};}const owner=make();'+
+      'function privateRead(){return owner.secretValue+owner.otherValue;}'+
+      'export function expose(){return privateRead;}'},
+    {path:'entry.mjs',sourceType:'module',code:
+      'import {expose} from "./state.mjs";const read=expose();console.log(read());'}
+  ];
+  for(const mode of factoryReaderModes){
+    const transformed=obfuscateFiles(input,{
+      mode,closedWorld:true,seed:'factory-cross-module-escape-'+mode,
+      identifiers:false,strings:false
+    });
+    assert.equal(transformed.files[0].metrics.objects,0,mode);
+    assert.equal(transformed.files[0].metrics.properties,0,mode);
+    assert.equal(transformed.files[0].code,input[0].code,
+      mode+': the helper escapes through the exported closure and its source must remain observable');
+    assert.equal(transformed.files[1].code,input[1].code,mode);
+  }
+});
