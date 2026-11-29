@@ -61,3 +61,18 @@ Next: complete the main-branch control comparison, then send this donor to the c
 ### Main-branch control comparison
 
 The Windows job in main-branch control run [46214293558](https://github.com/FlareZ123/obfs/actions/runs/46214293558) has completed. It reports 5,456 tests, 5,408 pass, 13 fail, and 35 skipped. The branch full run reports 5,464 tests, 5,416 pass, 13 fail, and 35 skipped. The 13 failing test names are identical between the two Windows runs; the branch adds exactly eight passing tests from this research file. Thus the implementation introduces **no additional Windows full-suite failures** in this comparison. The Ubuntu main-control job is still running at the time of this update; its exact parity remains pending.
+
+
+## Object-literal initializer extension
+
+The proof now also admits direct identifier values in static own data properties of the record's object-literal initializer, not only later assignment RHS values. This is safe under the same record-privacy certificate: object-literal data-property creation defines an own data slot directly (it does not invoke an inherited setter), and every later record reference must still be a proved standalone write. Accessors, computed properties, spreads, nonliteral/nonidentifier values, exports, reads, aliases, and escapes remain refused. A function initializer value is only useful if the existing function-binding privacy checks independently accept that exact identifier node.
+
+The latest exact-head focused run [46215074816](https://github.com/FlareZ123/obfs/actions/runs/46215074816) passed all 24 tests on Ubuntu and Windows, including strict project/external/paired-budget JSDoc. The two new positive initializer shapes (ordinary own-data slot and null-prototype record) each rename two payload fields in COO/SCO/SNO with native parity. Read and exported-record initializer controls retain exact function source and rename zero properties.
+
+## Completed main-branch control comparison
+
+Main control [46214293558](https://github.com/FlareZ123/obfs/actions/runs/46214293558) has completed. On Windows, main reports 5,456 tests (5,408 pass, 13 fail, 35 skipped); the branch full run reports 5,464 tests (5,416 pass, 13 fail, 35 skipped). The 13 failing test names are identical, and the branch adds eight passing tests. There is no additional Windows full-suite failure.
+
+On Ubuntu, main reports 5,456 tests (5,416 pass, 14 fail, 26 skipped); the branch full run reports 5,464 tests (5,425 pass, 13 fail, 26 skipped). The 13 common failing test names are identical. Main had one additional `benchmark-private-positive.test.js` failure; the standalone benchmark step passed in both runs, and this test launches the benchmark while the large test suite is parallelizing work. Treat that single difference as a possible timing-sensitive harness flake, not as an implementation improvement or a proven baseline fix.
+
+The full manual run was performed before the object-literal initializer extension and before the focused suite grew from 8 to 24 tests. The latest initializer extension has focused cross-platform validation, but it has **not** had another full-suite run. Do not infer full-suite acceptance or release readiness from the focused result.
