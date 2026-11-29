@@ -4039,7 +4039,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
           const field=property.computed?knownKey(property.key):
             property.key.type==='Identifier'?property.key.name:
               staticString(property.key);
-          if(field===null&&!isKnownAmbientName(''))untrustedGlobalDestructure=true;
+          if(field===null)untrustedGlobalDestructure=true;
           else if(field!==null&&!baseGlobalRoots.has(field)&&
                   !isKnownAmbientName(field))untrustedGlobalDestructure=true;
           const alias=property.value.type==='Identifier'?property.value:
