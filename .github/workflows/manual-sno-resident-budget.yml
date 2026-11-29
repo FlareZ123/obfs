@@ -35,6 +35,10 @@ jobs:
         run: node sims/polyvariant-compact-fuzz.js 384
       - name: Real transformed-work, digest refusal and resident differential
         run: node --test test/sno-resident-budget.test.js
+      - name: Capture compact affine V8 optimized-code comparison
+        if: matrix.os == 'ubuntu-latest'
+        run: node --allow-natives-syntax --trace-opt --print-opt-code sims/compact-affine-opt-code-probe.cjs > compact-affine-opt-code.log
+
       - name: Source-pinned ${{ inputs.rounds }}-pair post-initialization work profile
         env:
           OBFS_SNO_RESIDENT_AUDIT_FILE: sno-resident-${{ runner.os }}.json
@@ -48,6 +52,15 @@ jobs:
         env:
           CHROMIUM_BIN: /usr/bin/google-chrome
         run: node test/polyvariant-compact-browser.js > compact-coo-browser-${{ runner.os }}.log 2>&1
+      - name: Retain compact affine optimized-code probe
+        if: ${{ always() && matrix.os == 'ubuntu-latest' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: compact-affine-v8-opt-code-Linux
+          path: compact-affine-opt-code.log
+          if-no-files-found: warn
+          retention-days: 90
+
       - name: Retain compact browser CPU evidence
         if: ${{ always() && matrix.os == 'ubuntu-latest' }}
         uses: actions/upload-artifact@v4
