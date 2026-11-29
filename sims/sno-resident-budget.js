@@ -15,7 +15,7 @@ const {emitSno}=require('./polyvariant-app-sno');
 /** @typedef {{kind:string,payload:string}[]} Records */
 /** @typedef {{id:number,seed:number,records:Records,repeat:number,mode?:'application'|'leaves'}} Request */
 /** @typedef {{id:number,emitted:number,ms:number,cpuMs:number,digest:string}} Reply */
-/** @typedef {{rounds:number,nativeMs:number[],snoMs:number[],nativeCpuMs:number[],snoCpuMs:number[],allOutputsEquivalent:boolean}} WarmupSummary */
+/** @typedef {{rounds:number,repetitions:number,nativeMs:number[],snoMs:number[],nativeCpuMs:number[],snoCpuMs:number[],allOutputsEquivalent:boolean}} WarmupSummary */
 /** @typedef {{events:number,repetitions:number,nativeMs:number[],snoMs:number[],nativeCpuMs:number[],snoCpuMs:number[],budget:ReturnType<typeof pairedBudgetBound>,cpuBudget:ReturnType<typeof pairedBudgetBound>,strictOverBudgetPairs:number,strictCpuOverBudgetPairs:number,allOutputsEquivalent:boolean,warmup:WarmupSummary}} ResidentRow */
 /** @typedef {{child:import('node:child_process').ChildProcessWithoutNullStreams,lines:readline.Interface,iterator:AsyncIterableIterator<string>,stderr:string}} ResidentWorker */
 
@@ -130,7 +130,7 @@ async function closeResident(worker){
  *
  * @param {number} [rounds]
  * @param {boolean} [compact]
- * @returns {Promise<{source:string,node:string,platform:NodeJS.Platform,compact:boolean,initializationExcluded:boolean,rows:ResidentRow[],leafRows:ResidentRow[],strictCpuBreaches:number,strictWallBreaches:number,cpuSampleVerdict:'sample-breached'|'sample-unbreached',medianCpuPopulationsSupported:boolean}>}
+ * @returns {Promise<{source:string,sourceCommit:string|null,node:string,platform:NodeJS.Platform,compact:boolean,initializationExcluded:boolean,rows:ResidentRow[],leafRows:ResidentRow[],strictCpuBreaches:number,strictWallBreaches:number,cpuSampleVerdict:'sample-breached'|'sample-unbreached',medianCpuPopulationsSupported:boolean}>}
  */
 async function run(rounds=13,compact=false){
   if(!Number.isSafeInteger(rounds)||rounds<5||rounds>100)
@@ -148,7 +148,7 @@ async function run(rounds=13,compact=false){
     /** @type {ResidentRow[]} */
     const rows=[];
     let id=0;
-    for(const [count,repeat] of [[1,50000],[50,2500],[1000,80],[10000,5]]){
+    for(const [count,repeat] of [[1,50000],[50,2500],[1000,80],[10000,20]]){
       // Duration-amplify true application calls: Windows process.cpuUsage()
       // may report zero for millisecond-scale request batches.
       const input=records(count);
@@ -156,9 +156,9 @@ async function run(rounds=13,compact=false){
       // JIT tiering is one-time SNO initialization for this pure fixture.
       // Use a longer compact prewarm, and preserve its cost separately rather
       // than letting tier-up work contaminate the resident execution samples.
-      const warmupRounds=compact?12:3;
+      const warmupRounds=3;
       /** @type {WarmupSummary} */
-      const warmup={rounds:warmupRounds,nativeMs:[],snoMs:[],
+      const warmup={rounds:warmupRounds,repetitions:repeat,nativeMs:[],snoMs:[],
         nativeCpuMs:[],snoCpuMs:[],allOutputsEquivalent:true};
       for(let i=0;i<warmupRounds;i++){
         const request={...base,id:++id};
@@ -202,36 +202,39 @@ async function run(rounds=13,compact=false){
         budget,cpuBudget,
         strictOverBudgetPairs:nativeMs.filter((ms,index)=>snoMs[index]>2.5*ms).length,
         strictCpuOverBudgetPairs:nativeCpuMs.filter((ms,index)=>snoCpuMs[index]>2.5*ms).length,
-        allOutputsEquivalent:true,warmup
+        allOutputsEquivalent:true,warmup:leafWarmup
       });
     }
     // Direct selected-function stress detects overhead diluted by the
     // surrounding stateful session and JSON work in the main application.
     /** @type {ResidentRow[]} */
     const leafRows=[];
-    // The compact encoding is fast enough that Windows CPU quantization
-    // needs longer individual samples than the full affine encoding.
+    // Warm the selected leaf functions once at the heaviest compact workload.
+    // Both measured repeat counts use the same already-tiered function bodies.
+    // This avoids paying the full warmup cost twice while keeping its CPU
+    // receipts separate from resident execution.
+    const leafWarmupRepeat=compact?400000000:80000000;
+    const leafWarmupRounds=compact?12:3;
+    const leafWarmupBase=/** @type {Request} */ ({
+      id:0,seed:0x4137109d,records:[],mode:'leaves',repeat:leafWarmupRepeat
+    });
+    /** @type {WarmupSummary} */
+    const leafWarmup={rounds:leafWarmupRounds,repetitions:leafWarmupRepeat,
+      nativeMs:[],snoMs:[],nativeCpuMs:[],snoCpuMs:[],allOutputsEquivalent:true};
+    for(let i=0;i<leafWarmupRounds;i++){
+      const request={...leafWarmupBase,id:++id};
+      const original=await submit(native,request);
+      const published=await submit(sno,request);
+      assert.equal(published.digest,original.digest);
+      leafWarmup.nativeMs.push(original.ms);
+      leafWarmup.snoMs.push(published.ms);
+      leafWarmup.nativeCpuMs.push(original.cpuMs);
+      leafWarmup.snoCpuMs.push(published.cpuMs);
+    }
     for(const repeat of compact?[200000000,400000000]:[40000000,80000000]){
       const base=/** @type {Request} */ ({
         id:0,seed:0x4137109d,records:[],mode:'leaves',repeat
       });
-      // The selected arithmetic functions need a longer JIT prewarm than
-      // the ordinary session workload. The warmup is explicitly reported as
-      // SNO initialization and is not silently folded into resident samples.
-      const warmupRounds=compact?12:3;
-      /** @type {WarmupSummary} */
-      const warmup={rounds:warmupRounds,nativeMs:[],snoMs:[],
-        nativeCpuMs:[],snoCpuMs:[],allOutputsEquivalent:true};
-      for(let i=0;i<warmupRounds;i++){
-        const request={...base,id:++id};
-        const original=await submit(native,request);
-        const published=await submit(sno,request);
-        assert.equal(published.digest,original.digest);
-        warmup.nativeMs.push(original.ms);
-        warmup.snoMs.push(published.ms);
-        warmup.nativeCpuMs.push(original.cpuMs);
-        warmup.snoCpuMs.push(published.cpuMs);
-      }
       /** @type {number[]} */
       const nativeMs=[];
       /** @type {number[]} */
@@ -273,7 +276,8 @@ async function run(rounds=13,compact=false){
       (count,row)=>count+row.strictOverBudgetPairs,0);
     const medianCpuPopulationsSupported=populations.every(
       row=>row.cpuBudget.decision==='supported');
-    return {source:'sims/sno-resident-budget.js',node:process.version,
+    return {source:'sims/sno-resident-budget.js',
+      sourceCommit:process.env.GITHUB_SHA??null,node:process.version,
       platform:process.platform,compact,initializationExcluded:true,rows,leafRows,
       strictCpuBreaches,strictWallBreaches,
       cpuSampleVerdict:strictCpuBreaches?'sample-breached':'sample-unbreached',

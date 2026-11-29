@@ -53,6 +53,7 @@ test('resident SNO profile executes real protected work and verifies every outpu
   for(const row of populations){
     assert.equal(row.allOutputsEquivalent,true);
     assert.equal(row.warmup.rounds,3);
+    assert.equal(row.warmup.repetitions,row.repetitions);
     assert.equal(row.warmup.nativeMs.length,3);
     assert.equal(row.warmup.snoMs.length,3);
     assert.equal(row.warmup.allOutputsEquivalent,true);
