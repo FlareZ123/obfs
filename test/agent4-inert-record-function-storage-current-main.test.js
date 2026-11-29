@@ -339,8 +339,7 @@ const variants=[
     observesSource:false,
     shouldRename:false,
     answer:17
-  }
-  ,
+  },
   {
     name:'multiple-own-data-slots-store-the-same-private-function',
     source:[
@@ -416,7 +415,7 @@ for(const item of variants){
         assert.equal(output.metrics.properties,0,
           'a source-observed or unproved record must not admit function source changes');
       }else{
-        assert.ok(output.metrics.properties>0,
+        assert.equal(output.metrics.properties,2,
           'function stored only in a private inert record must not suppress closed owner-field renaming');
       }
       evidence.push({mode,properties:output.metrics.properties});
@@ -493,7 +492,7 @@ test('private inert record survives side-effect-only ESM import cycle',()=>{
   assert.deepEqual(emitted,baseline);
   const entry=output.files.find(file=>file.path==='a.mjs');
   assert.ok(entry);
-  assert.ok(entry.metrics.properties>=2,
+  assert.equal(entry.metrics.properties,2,
     'the unexported local record must not block the closed payload owner proof');
 });
 
@@ -530,7 +529,7 @@ test('private inert record remains private with unrelated export in ESM cycle',(
   assert.deepEqual(emitted,baseline);
   const entry=output.files.find(file=>file.path==='a.mjs');
   assert.ok(entry);
-  assert.ok(entry.metrics.properties>=2,
+  assert.equal(entry.metrics.properties,2,
     'an unrelated exported reader must not expose the unexported record or private function');
 });
 
@@ -612,7 +611,7 @@ test('private inert record storage preserves a cross-file ESM consumer',()=>{
     assert.deepEqual(emitted,baseline,mode+' cross-file native/emitted');
     const owner=output.files.find(file=>file.path==='a.mjs');
     assert.ok(owner);
-    assert.ok(owner.metrics.properties>=2,
+    assert.equal(owner.metrics.properties,2,
       'the private record must not suppress the captured cross-file owner proof');
   }
 });
@@ -639,7 +638,7 @@ test('private inert record storage is admitted in a nested lexical block',()=>{
       closedWorld:true,identifiers:false,properties:true,strings:false
     }).files[0];
     assert.deepEqual(execute(String(output.code)),baseline,mode+' nested native/emitted');
-    assert.ok(output.metrics.properties>=2,
+    assert.equal(output.metrics.properties,2,
       'a unique private record in a nested block must retain captured-owner yield');
   }
 });
