@@ -7,6 +7,7 @@ const {parse,observesDistributedSource,observesFunctionSource}=require('../src/a
 /**
  * @param {string} source
  * @param {'script'|'module'|'commonjs'} [sourceType]
+ * @param {string[]} [trustedAmbientGlobals]
  * @returns {boolean}
  */
 function observes(source,sourceType='module',trustedAmbientGlobals=[]) {
@@ -146,6 +147,20 @@ test('all exact statement-flow compact-app modules remain outside source observa
       path+' distributed source observer');
     assert.equal(observesFunctionSource(ast),false,path+' function source observer');
   }
+});
+
+test('unknown global-object destructuring invokes an untrusted getter',()=>{
+  for(const source of [
+    'const {ambientFilesystem}=globalThis;ambientFilesystem.source;',
+    'const {ambientFilesystem:reader}=globalThis;reader.source;',
+    'const {...all}=globalThis;void all;'
+  ])assert.equal(observes(source),true,source);
+});
+
+test('exact trusted ambient name permits only that destructured host value',()=>{
+  const source='const {ambientFilesystem}=globalThis;ambientFilesystem.source;';
+  assert.equal(observes(source,'module',['ambientFilesystem']),false);
+  assert.equal(observes(source,'module',['otherHostValue']),true);
 });
 
 test('global roots remain source-capable through this, proxies, prototypes, and object copies',()=>{
