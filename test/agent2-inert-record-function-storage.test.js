@@ -11,6 +11,55 @@ const {obfuscateFiles}=require('../src');
 /** @type {{name:string,source:string,sourceType?:'module'|'script',observesSource:boolean,shouldRename:boolean,answer:number}[]} */
 const variants=[
   {
+    name:'function-value-in-own-data-record-initializer',
+    source:[
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'const record={title:hidden};',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:false,
+    shouldRename:true,
+    answer:17
+  },
+  {
+    name:'function-value-in-null-prototype-record-initializer',
+    source:[
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'const record={__proto__:null,title:hidden};',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:false,
+    shouldRename:true,
+    answer:17
+  },
+  {
+    name:'record-initializer-read-observes-function-source',
+    source:[
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'const record={__proto__:null,title:hidden};',
+      'globalThis.observedSource=record.title.toString();',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:true,
+    shouldRename:false,
+    answer:17
+  },
+  {
+    name:'exported-record-initializer-is-not-private',
+    source:[
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'export const record={__proto__:null,title:hidden};',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:true,
+    shouldRename:false,
+    answer:17
+  },
+  {
     name:'null-prototype-private-record',
     source:[
       'const record={__proto__:null};',
