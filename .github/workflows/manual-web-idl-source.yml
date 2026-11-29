@@ -60,5 +60,8 @@ jobs:
         run: node --test test/agent4-v2-inert-lexical-document.test.js
       - name: Paired runtime and whole-process budget for verified local Document record
         run: node sims/agent4-v2-lexical-document-profile.js
+      - name: Enforce 2.5x local-Document captured-payload runtime budget
+        if: matrix.os == 'ubuntu-latest'
+        run: node sims/agent4-local-document-record-budget.js
       - name: Strict source-transform JSDoc typing
         run: npm run typecheck
