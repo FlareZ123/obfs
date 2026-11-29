@@ -49,3 +49,10 @@ A browser integration case now compiles only the private factory-owner module in
 - Browser test commit: 9cdeede75000d5291a9131f614ee352c71008965, expected-value correction 806fb52720e72377a7715526bac7524beb7dc95e.
 - Real Chromium run: [46221603054](https://github.com/FlareZ123/obfs/actions/runs/46221603054). Its 'Run live browser integration suite' step succeeded and logged 'Chromium PASS: factory-closure source parity 41:function read(){return privateRead();}'. The overall manual-browser workflow is **not green**: a later independent step, 'Demonstrate hostile browser interception of a bound private function target', failed; subsequent if:always evidence steps completed. Do not treat this as a full browser-suite pass.
 - This demonstrates browser execution plus external host observation of the exported wrapper source. It does not demonstrate resistance to an attacker instrumenting the private helper or reading the emitted module source.
+
+
+## Static attacker recovery control
+
+The positive test now also feeds each emitted file set to sims/attacker-token-normalize.js (normalizeDistributedFiles). In every mode the independent static normalizer recovers both renamed property labels (2/2), and the normalized files still execute to 22 while the exported read wrapper source remains unchanged. This is an explicit negative security result: these property aliases are statically recoverable and must not be counted as resistance to static reconstruction.
+
+- Validation: [focused run 46221756519](https://github.com/FlareZ123/obfs/actions/runs/46221756519), source head d55deb7adab1dd94467770c8e9bd66a0a972355c; Ubuntu and Windows both succeeded, including the property-normalizer assertions and JSDoc checks.
