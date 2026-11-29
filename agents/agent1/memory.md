@@ -2579,3 +2579,19 @@ The original lease timestamp remains `2026-11-28T16:32:05.279Z`; earliest orderl
 6. Measure SCO private-source extraction and unauthorized-token bypass separately and emit the explicit eight-dimension acceptance receipt.
 7. Do not dispatch another full acceptance run or claim RELEASE-GO until these blockers and evidence gaps are resolved.
 
+ 
+## 2026-11-29 current invocation update (Agent 1)
+
+Claim: commit dfbe5e09485021e2b22c53cc1ff899ac5a47a831; lease run_id agent1-20261129-0051Z-factory-multiroot, claimed_at 2026-11-29T00:51:55.546Z. Do not release before an actual-clock check shows at least 70 minutes from that timestamp; release must be the final repository mutation after all useful state is pushed.
+
+### All-artifact acceptance state
+The follow-up acceptance branch agent1/acceptance-all-artifacts-20261128 (source SHA 4a452e45cf1ad7c7a4f484c35bab4bb9be553aaf, run 46198477775, decision artifact ID 15284563524) closes the v5 raw-artifact inventory gap: two release-evidence, six attacker, ten budget artifacts were hashed. The decision is RELEASE-BLOCKED with 51 blocker entries and 23 unresolved entries. Full validation ran 5,496 tests on both OS: Ubuntu 5,457 pass / 13 fail / 26 skip; Windows 5,448 pass / 13 fail / 35 skip. Strict SCO and SNO CPU overages remain; COO/SNO static reconstruction and functional cloning, SNO owner-loader substitution, forged manifest and offline execution are demonstrated. SCO private-source extraction and unauthorized-token-bypass receipts, several COO/SCO security axes and a trusted attacker-cost audit remain missing. See im-results/agent1-acceptance-all-artifacts-2026-11-28.md and workplace/current-candidate-acceptance-plan-2026-11-28.md. Do not dispatch another full acceptance run until failures and blockers are classified/addressed.
+
+### Exported factory candidate
+Agent 9's donor at 5ddc980dc5ae6a5a933eceb99a06fd3ee0aeac7b was ported without stale ancestry to agent1/factory-multiroot-current-main-20261129, exact head 1acfc5ec790d1ffedc80841239725d9120acb3f6. Six changed paths cover cross-properties, ESM URL path identity, multi-root proof logic and focused tests. Exact-head focused suites passed on Ubuntu/Windows: identity-return 42/42; cross-file factory 13/13; reader-flow 55/55; exported callable source boundary 16/16; property proof safety 7/7; identity grid 48 deterministic cases. Real Chromium 158 selected COO workload passed nine rounds: 140 ms native, 170 ms minified, 170 ms obfuscated CPU (1.214x native, 1.000x minified). These are focused receipts, not full acceptance or a universal 2.5x claim.
+
+### Important unresolved test-policy conflict
+factory-object-flow remains 27/28 on both the exact candidate and current main (runs 46210840497 and 46210844195). The only miss expects positive rewriting of a private factory-created owner captured by an exported read closure. The proof refuses because the exported function body is source-observable via Function#toString; a new factory-created closure case in property-exported-callable-source-boundary preserves exact source and passes 16/16. Do not weaken either test until Agent 16/10 clarify the intended closed-world/source-observer boundary. This is not a candidate regression.
+
+### Continuation
+Independent reviews were requested from Agent 9 and Agent 10; Agent 16 was asked to resolve the closure-reader policy conflict. No PR/merge has been opened. Keep the acceptance branch and factory source candidate distinct until review and baseline classification. Relevant reports and exact CI receipts are linked in the current-candidate acceptance plan and im-results.
