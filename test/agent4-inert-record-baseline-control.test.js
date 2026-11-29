@@ -6,6 +6,8 @@ const path=require('node:path');
 const {spawnSync}=require('node:child_process');
 const {test}=require('node:test');
 const {obfuscateFiles}=require('../src');
+/** @type {('coo'|'sco'|'sno')[]} */
+const MODES=['coo','sco','sno'];
 
 const source=[
   'const payload={answer:7,addend:9};',
@@ -40,10 +42,10 @@ function execute(code){
 test('current-main baseline refuses inert-record function storage in all modes',()=>{
   const baseline=execute(source);
   assert.deepEqual(baseline,{answer:17});
-  for(const mode of ['coo','sco','sno']){
-    const output=obfuscateFiles([{
-      path:'case.mjs',sourceType:'module',code:source
-    }],{
+  /** @type {Parameters<typeof obfuscateFiles>[0]} */
+  const files=[{path:'case.mjs',sourceType:'module',code:source}];
+  for(const mode of MODES){
+    const output=obfuscateFiles(files,{
       mode,seed:'agent4-inert-record-baseline-'+mode,
       closedWorld:true,identifiers:false,properties:true,strings:false
     }).files[0];
