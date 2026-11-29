@@ -2007,9 +2007,10 @@ function isInertEarlierValue(value,ownerStart,primitives) {
  * speculating about the complete JavaScript object graph.
  * @param {SourceFile[]} files
  * @param {string} seed
+ * @param {Set<string>} [trustedAmbientGlobals]
  * @returns {{files:SourceFile[],objects:number,properties:number}}
  */
-function renameCrossFileProperties(files,seed) {
+function renameCrossFileProperties(files,seed,trustedAmbientGlobals = new Set()) {
   // Mixed executable formats can hide ESM consumers. The closed-world
   // integrator additionally promises that these explicitly declared inert
   // style/image/font assets are served with non-JavaScript MIME types and
@@ -2224,7 +2225,7 @@ function renameCrossFileProperties(files,seed) {
     if(observesFunctionSource(module.ast,verifiedStrings.get(module.file.path),
        verifiedClones.get(module.file.path),new Set(),
        verifiedPrimitives.get(module.file.path),verifiedUrlStatics.get(module.file.path)) ||
-       observesDistributedSource(module.ast,verifiedStrings.get(module.file.path)))return {files,objects:0,properties:0};
+       observesDistributedSource(module.ast,verifiedStrings.get(module.file.path),trustedAmbientGlobals))return {files,objects:0,properties:0};
     // An unknown key on a global object may resolve to Function, Worker,
     // importScripts or another untracked module loader. Track direct global
     // aliases conservatively, including assignments, before proving that all
