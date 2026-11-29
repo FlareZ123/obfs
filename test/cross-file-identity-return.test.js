@@ -676,3 +676,44 @@ test('factory importer inventory rejects ambiguous URL and filesystem path alias
       'Ambiguous path alias must cancel the complete cross-file proof: '+JSON.stringify(specifier));
   }
 });
+
+test('factory proof refuses an unlisted host-injected source reader outside the ESM group',async()=>{
+  const factory='export function makeState(){return {secretField:17};}';
+  const main='import {makeState} from "./state.mjs";'+
+    'const value=makeState();'+
+    'const source=ambientFilesystem.readFileSync(new URL("./state.mjs",import.meta.url),"utf8");'+
+    'console.log(JSON.stringify([source.includes("secretField"),value.secretField]));';
+  const files=/** @type {import('../src/core').SourceFile[]} */([
+    {path:'state.mjs',sourceType:'module',code:factory},
+    {path:'main.mjs',sourceType:'module',code:main}
+  ]);
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-factory-ambient-source-reader-'));
+  try {
+    // This host capability is installed before the ESM graph executes and is
+    // deliberately not one of the files supplied to the obfuscator.
+    await atomicWrite(path.join(dir,'host.mjs'),
+      'import fs from "node:fs";globalThis.ambientFilesystem=fs;');
+    /** @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
+    async function execute(sources){
+      for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
+      const result=spawnSync(process.execPath,[
+        '--import',path.join(dir,'host.mjs'),path.join(dir,'main.mjs')
+      ],{encoding:'utf8'});
+      assert.equal(result.status,0,result.stderr);
+      return result.stdout;
+    }
+    const baseline=await execute(files);
+    const output=obfuscateFiles(files,{
+      mode:'coo',seed:'agent10-unlisted-ambient-source-reader',
+      closedWorld:true,strings:false,identifiers:false
+    });
+    const emitted=await execute(output.files);
+    assert.equal(emitted,baseline,
+      'Host source observation must not change after a factory property rewrite; '+
+      'crossFile.properties='+output.crossFile.properties);
+    assert.equal(output.crossFile.properties,0,
+      'An unproved ambient source reader must cancel the complete factory rename');
+  } finally {
+    await fs.rm(dir,{recursive:true,force:true});
+  }
+});
