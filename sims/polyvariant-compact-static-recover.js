@@ -23,7 +23,7 @@ function literalInt(node){
 
 /**
  * A source-only, seedless attacker for the compact public case layout.
- * It extracts each variant's independently declared additive pair, proves
+ * It extracts each variant's two public literal additive shares, proves
  * that all cases agree modulo 2^32, and emits a one-expression replacement.
  * The attacker is deliberately separate from the compiler implementation.
  *

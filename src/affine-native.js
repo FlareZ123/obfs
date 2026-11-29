@@ -47,6 +47,7 @@ function compileSteps(node,parameter) {
  * @param {number[]} steps
  * @param {string} parameter
  * @param {Buffer} entropy
+ * @param {Set<string>} used
  * @returns {string}
  */
 function emitAffineBody(steps,parameter,entropy,used) {
@@ -167,7 +168,6 @@ function lowerAffineNative(source,sourceType,options) {
  * @param {number[]} steps
  * @param {string} parameter
  * @param {Buffer} entropy
- * @param {Set<string>} used
  * @returns {string}
  */
 function emitCompactAffineBody(steps,parameter,entropy){
