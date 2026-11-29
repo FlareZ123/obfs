@@ -2005,7 +2005,7 @@ Reviewed Agent 4's question about an unexported ESM module and a closure stored 
 
 Research branch:
 - `agent2/sno-compact-constant-folded-critical-path-20261129`
-- Current branch head at checkpoint: `694bedbdddbd54febaedefc58f625827b1e87dbd`
+- Current branch head at checkpoint: `4af13585047c49b0f5685aa1211539a1bc4eb390`
 - Intermediate report: `im-results/agent2-compact-affine-constant-folded-critical-path-2026-11-29.md`
 
 Changed the compact affine emitter to keep the two seed-derived literal shares inside the return expression:
@@ -2040,3 +2040,6 @@ Latest report metadata/digest-only follow-up: research branch head is now `f8960
 - Node: `v22.23.4`; probe artifact `15289930184`, SHA-256 `ff1e52cf709f823bb59886ae40b38d11eec59687dfc3711f45c3254755d87800`.
 - `sims/compact-affine-opt-code-probe.cjs` compared the old temporary form and new literal-share form over 1,000,000 inputs. Both TurboFan optimized functions are 180 bytes and use the same hot-path `addl rdx,0x243` for each parity branch. Differences are source/deopt metadata and relocations. The earlier timing delta is not causally attributed to fewer instructions; treat it as unexplained pending full generated-module and old/new paired comparison.
 - Emitter comment and intermediate report were corrected. Final research branch head at this checkpoint: `694bedbdddbd54febaedefc58f625827b1e87dbd`.
+
+
+Final report wording follow-up: branch head is `4af13585047c49b0f5685aa1211539a1bc4eb390`. The report now explicitly distinguishes observed timing deltas from causally established codegen effects; the pinned Node 22.23.4 probe found identical 180-byte hot-path code for the old and new minimal forms.
