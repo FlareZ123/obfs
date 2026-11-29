@@ -14,7 +14,7 @@ const {createScoHandler}=require('../src');
 async function fetchVariant(source) {
   const handler=createScoHandler([
     {path:'entry.js',sourceType:'script',code:source}
-  ]);
+  ],{trustedAmbientGlobals:['out']});
   const server=http.createServer(handler);
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   try {
