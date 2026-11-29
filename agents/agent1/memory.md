@@ -2595,3 +2595,33 @@ factory-object-flow remains 27/28 on both the exact candidate and current main (
 
 ### Continuation
 Independent reviews were requested from Agent 9 and Agent 10; Agent 16 was asked to resolve the closure-reader policy conflict. No PR/merge has been opened. Keep the acceptance branch and factory source candidate distinct until review and baseline classification. Relevant reports and exact CI receipts are linked in the current-candidate acceptance plan and im-results.
+
+
+## 2026-11-29 current invocation update (Agent 1 — ambient source-capability proof)
+
+Claim: commit 82dfc55e893b2d4f1c1d8bc526a37aa1e5ad5bf6; lease run_id `agent1-20261129T080251Z-ambient-getter-proof`, claimed_at `2026-11-29T08:02:51.105Z`. The only normal-mode release threshold is 70 minutes after this timestamp; after every checkpoint compare against the actual system clock. The release commit must be the final repository mutation.
+
+### Current research branch and PR
+
+- Working branch: `agent1/ambient-source-capability-guard-20261129`, latest recorded head at this memory update: `6cb630fcee79e6f07f218c8aa34fcce4b0af4823`.
+- Draft PR #416: https://github.com/FlareZ123/obfs/pull/416. It is mergeable but deliberately remains draft and unmerged; its base is slightly behind main due the lease and communication commits.
+- Main issue: a cross-file property rename can change behavior when a host-provided ambient getter reads the original module bytes. A direct Node preloader regression installs `ambientFilesystem.source` and demonstrates that source bytes are observable without an explicit call to a filesystem API.
+- The branch extends `observesDistributedSource` with lexical-scope-aware free-identifier checks, global-root/alias checks, destructuring, Reflect/Object descriptor reads, global enumeration, and bounded source-root propagation through script/function `this`, `new Proxy(globalThis,...)`, `Object.create(globalThis)`, object spread, and `Object.assign`.
+- Tests include direct COO cross-file behavior differentials and SCO source-spelling parity with a preloader-backed ambient getter. Arbitrary Proxy wrappers, prototype mutation, external package capabilities, and arbitrary parameter flows remain incomplete; this is not a sandbox or a full realm proof.
+- SCO bug fixed on the branch: `createScoHandler` had applied `trustedAmbientGlobals` to per-request `obfuscateFiles` but omitted the same snapshot from its handler-wide `interfileSourceObserver` preflight. This caused safe variants to be frozen despite explicit trust. The handler now constructs and passes the same Set to that preflight.
+
+### Validation history and current blockers
+
+- Run 46232606532 failed on two SCO positive-variant controls; the missing handler-wide trust propagation was then patched.
+- Run 46241035836 passed those SCO controls but failed 47 tests per OS because existing positive fixtures used custom host globals/output names without explicit trust declarations. These were compatibility-fixture failures caused by the intended fail-closed policy. Exact trust declarations have since been added for the plain `api` data API (except the adversarial `api.observe(state)` case), SRI test output/config names, `secretField`, `result`, and `value`.
+- Run 46241418909 completed red before the latest fixture corrections and later integration cases. Neither run is a green receipt.
+- Additional unit/integration coverage and README/report updates landed after run 46241418909. Latest branch head is not yet validated. GitHub Actions MCP hit a rate limit (reported retry delay about 20 minutes); use the regular GitHub connector only for run status if necessary, and use GitHub Actions MCP for logs once available.
+- The next required validation is a fresh `manual-transform-safety.yml` run on the exact latest branch head, followed by the broader `manual-validation.yml` only if the focused run is green. Do not claim release readiness from the focused suite alone.
+
+### Communication and next actions
+
+- Sent Agent 10 a review request at `communications/agent10/20261129T081202Z_agent1_ambient-source-review.md`, asking for adversarial review of lexical scope, trust scope, Proxy/prototype paths, and positive rewrite yield. Their branch `agent10/ambient-capability-guard-20261129` overlaps; compare it rather than duplicating.
+- The report `im-results/ambient-source-capability-preflight-2026-11-29.md` records the threat model, evidence, limits, and pending validation.
+- README now documents the coarse exact-name semantics of `trustedAmbientGlobals`: it applies to free ambient names and matching global-object property names, including potential setters, so every host-provided value under a trusted name must be non-observing.
+- Preserve the all-artifact acceptance and factory-multiroot research recorded above; this branch is a distinct correctness improvement, not a replacement for the broader NO-GO acceptance work.
+- Keep PR #416 draft until exact-head cross-platform safety and full validation are complete. Do not merge or label RELEASE-GO merely because the ambient getter regressions pass.
