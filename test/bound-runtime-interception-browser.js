@@ -41,27 +41,45 @@ function bootstrap(){
  * @returns {Promise<{browser:string,protectedKeys:number,capturedFunctions:number}>}
  */
 async function main(){
+  const directSource='const owner={secretField:7,otherField:11};'+
+    'const internal=(privateFirst,privateSecond)=>{'+
+    'return ((privateFirst+owner.secretField)^owner.otherField)+privateSecond;};'+
+    'export const hot=internal.bind(null);';
+  const direct=obfuscateFiles([{path:'entry.mjs',sourceType:'module',code:directSource}],{
+    mode:'coo',closedWorld:true,seed:'hostile-browser-bind-direct-target',
+    properties:true,identifiers:true,strings:false
+  });
+  assert.equal(direct.files[0].metrics.properties,0,
+    'the direct bound target is source-observable and must be refused');
+  assert.equal(direct.files[0].code,directSource);
+
   // Bind only the source-stable public wrapper; never bind or export privateRead.
-  const source='const owner={secretField:7,otherField:11};'+
+  const wrappedSource='const owner={secretField:7,otherField:11};'+
     'const privateRead=(privateFirst,privateSecond)=>{'+
     'return ((privateFirst+owner.secretField)^owner.otherField)+privateSecond;};'+
     'function internal(privateFirst,privateSecond){return privateRead(privateFirst,privateSecond);}'+
     'export const hot=internal.bind(null);';
-  const emitted=obfuscateFiles([{path:'entry.mjs',sourceType:'module',code:source}],{
-    mode:'coo',closedWorld:true,seed:'hostile-browser-bind-interception',
+  const wrapped=obfuscateFiles([{path:'entry.mjs',sourceType:'module',code:wrappedSource}],{
+    mode:'coo',closedWorld:true,seed:'hostile-browser-bind-source-stable-wrapper',
     properties:true,identifiers:true,strings:false
   });
-  assert.equal(emitted.files[0].metrics.properties,2);
-  const protectedCode=/** @type {string} */ (emitted.files[0].code);
-  assert.doesNotMatch(protectedCode,/secretField|otherField/u);
-  const variants=new Map([
-    ['/native/entry.mjs',source],
-    ['/protected/entry.mjs',protectedCode],
-    ['/native/bootstrap.mjs',bootstrap()],
-    ['/protected/bootstrap.mjs',bootstrap()],
-    ['/native/index.html','<!doctype html><html><body><script type="module" src="./bootstrap.mjs"></script></body></html>'],
-    ['/protected/index.html','<!doctype html><html><body><script type="module" src="./bootstrap.mjs"></script></body></html>']
-  ]);
+  assert.equal(wrapped.files[0].metrics.properties,2);
+  const wrappedCode=/** @type {string} */ (wrapped.files[0].code);
+  assert.doesNotMatch(wrappedCode,/secretField|otherField/u);
+  assert.match(wrappedCode,/_p[0-9a-f]{10}/u);
+
+  const variants=new Map();
+  for(const [name,code] of [
+    ['direct-native',directSource],
+    ['direct-protected',/** @type {string} */ (direct.files[0].code)],
+    ['wrapped-native',wrappedSource],
+    ['wrapped-protected',wrappedCode]
+  ]){
+    variants.set('/'+name+'/entry.mjs',code);
+    variants.set('/'+name+'/bootstrap.mjs',bootstrap());
+    variants.set('/'+name+'/index.html',
+      '<!doctype html><html><body><script type="module" src="./bootstrap.mjs"></script></body></html>');
+  }
   const server=http.createServer((request,response)=>{
     const name=new URL(request.url??'/','http://127.0.0.1').pathname;
     const body=variants.get(name);
@@ -83,7 +101,7 @@ async function main(){
     const origin='http://127.0.0.1:'+address.port;
     /** @type {Array<{value:number,boundSource:string,sources:string[]}>} */
     const observations=[];
-    for(const variant of ['native','protected']){
+    for(const variant of ['direct-native','direct-protected','wrapped-native','wrapped-protected']){
       const {stdout}=await runChromium(process.env.CHROMIUM_BIN??'google-chrome',[
         '--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage',
         '--no-first-run','--virtual-time-budget=8000','--dump-dom',
@@ -95,24 +113,33 @@ async function main(){
         JSON.parse(Buffer.from(token,'base64').toString('utf8'))
       ));
     }
-    const [native,protectedResult]=observations;
-    assert.equal(native.value,protectedResult.value,'the actual computation still agrees');
-    assert.equal(native.boundSource,protectedResult.boundSource,
-      'the public bound function reports the same generic source');
-    assert.ok(native.sources.some(text=>text.includes('privateRead(')),
-      'the browser must intercept the bound source-stable wrapper target');
-    assert.ok(!native.sources.some(text=>text.includes('owner.')),
-      'the native bound target must not include the unbound private helper source');
-    assert.deepEqual(protectedResult.sources,native.sources,
-      'the intercepted bound target source remains byte-identical');
-    assert.ok(!protectedResult.sources.some(text=>/owner\.|_p[0-9a-f]{10}/u.test(text)),
-      'the intercepted wrapper must not expose private helper property reads');
-    assert.match(protectedCode,/_p[0-9a-f]{10}/u,
-      'the private helper still contains real property rewrites');
+    const [directNative,directProtected,wrappedNative,wrappedProtected]=observations;
+    assert.equal(directNative.value,directProtected.value,'direct target computation agrees');
+    assert.equal(directNative.boundSource,directProtected.boundSource,
+      'the direct public bound function reports the same generic source');
+    assert.deepEqual(directProtected.sources,directNative.sources,
+      'the refused direct target remains source-identical');
+    assert.ok(directProtected.sources.some(text=>text.includes('owner.secretField')),
+      'bind interception can read the direct target source, which is why its rewrite is refused');
+
+    assert.equal(wrappedNative.value,wrappedProtected.value,'wrapped computation agrees');
+    assert.equal(wrappedNative.boundSource,wrappedProtected.boundSource,
+      'the wrapped public bound function reports the same generic source');
+    assert.ok(wrappedNative.sources.some(text=>text.includes('privateRead(')),
+      'the host captures the source-stable wrapper target');
+    assert.deepEqual(wrappedProtected.sources,wrappedNative.sources,
+      'the intercepted wrapper source remains byte-identical');
+    assert.ok(!wrappedProtected.sources.some(text=>/owner\.|_p[0-9a-f]{10}/u.test(text)),
+      'the bind hook must not capture the private helper source');
+    assert.equal(wrappedProtected.sources.length,1,
+      'only the bound wrapper is observed by the pre-import bind hook');
+
     const result={
       browser:'Chromium',
-      protectedKeys:emitted.files[0].metrics.properties,
-      capturedFunctions:protectedResult.sources.length
+      directRefusedKeys:direct.files[0].metrics.properties,
+      wrappedPrivateKeys:wrapped.files[0].metrics.properties,
+      directCapturedFunctions:directProtected.sources.length,
+      wrappedCapturedFunctions:wrappedProtected.sources.length
     };
     console.log('BOUND_RUNTIME_BROWSER_INTERCEPTION '+JSON.stringify(result));
     return result;
@@ -120,6 +147,5 @@ async function main(){
     await new Promise(resolve=>server.close(resolve));
   }
 }
-
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});
 module.exports={main};
