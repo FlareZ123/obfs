@@ -5090,6 +5090,7 @@ function collectCrossModuleAmbientParameters(files) {
     for(const name of shadowed)importedFunctions.delete(name);
     /** @type {Set<string>} */
     const boundRootNames=new Set();
+    const shadowedRootNames=new Set();
     walk(caller.ast,node=>{
       if(node.type==='VariableDeclarator'&&node.id.type==='Identifier')
         boundRootNames.add(node.id.name);
@@ -5101,11 +5102,24 @@ function collectCrossModuleAmbientParameters(files) {
       if((node.type==='FunctionDeclaration'||node.type==='FunctionExpression'||
           node.type==='ArrowFunctionExpression')&&node.params) {
         for(const parameter of node.params) {
-          if(parameter.type==='Identifier')boundRootNames.add(parameter.name);
-          else if(parameter.type==='ObjectPattern'||parameter.type==='ArrayPattern')
-            walk(parameter,child=>{if(child.type==='Identifier')boundRootNames.add(child.name);});
+          if(parameter.type==='Identifier') {
+            boundRootNames.add(parameter.name);
+            shadowedRootNames.add(parameter.name);
+          } else if(parameter.type==='ObjectPattern'||parameter.type==='ArrayPattern')
+            walk(parameter,child=>{
+              if(child.type==='Identifier') {
+                boundRootNames.add(child.name);
+                shadowedRootNames.add(child.name);
+              }
+            });
         }
       }
+      if(node.type==='CatchClause'&&node.param)walk(node.param,child=>{
+        if(child.type==='Identifier') {
+          boundRootNames.add(child.name);
+          shadowedRootNames.add(child.name);
+        }
+      });
     });
     const rootAliases=new Set(['globalThis','window','self','global'].filter(name=>!boundRootNames.has(name)));
     let rootsChanged;
@@ -5115,7 +5129,7 @@ function collectCrossModuleAmbientParameters(files) {
         if(node.type!=='VariableDeclarator'||parent?.type!=='VariableDeclaration'||
            parent.kind!=='const'||node.id.type!=='Identifier'||
            node.init?.type!=='Identifier'||!rootAliases.has(node.init.name)||
-           rootAliases.has(node.id.name))return;
+           rootAliases.has(node.id.name)||shadowedRootNames.has(node.id.name))return;
         rootAliases.add(node.id.name);
         rootsChanged=true;
       });
@@ -5129,7 +5143,7 @@ function collectCrossModuleAmbientParameters(files) {
       const actualIndices=[];
       for(let index=0;index<node.arguments.length;index++) {
         const actual=node.arguments[index];
-        if(actual.type==='Identifier'&&rootAliases.has(actual.name))actualIndices.push(index);
+        if(actual.type==='Identifier'&&rootAliases.has(actual.name)&&!shadowedRootNames.has(actual.name))actualIndices.push(index);
       }
       if(!actualIndices.length)return;
       const fileParameters=result.get(resolved.record.file.path)??new Map();
