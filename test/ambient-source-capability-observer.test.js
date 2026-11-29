@@ -20,7 +20,8 @@ test('unlisted free ambient identifiers are source-observation capabilities',()=
     'const reader=ambientFilesystem;reader.source;',
     'const {source}=ambientFilesystem;',
     'ambientFilesystem();',
-    'readSource();'
+    'readSource();',
+    'export {ambientFilesystem};'
   ])assert.equal(observes(source),true,source);
 });
 
@@ -30,6 +31,12 @@ test('nested local shadows do not hide a free ambient source capability elsewher
     '{const ambientFilesystem={source:"local"};ambientFilesystem.source;}ambientFilesystem.source;',
     'function local(){const ambientFilesystem={source:"local"};ambientFilesystem.source;}ambientFilesystem.source;'
   ])assert.equal(observes(source),true,source);
+});
+
+test('re-export specifier names are not treated as runtime global references',()=>{
+  assert.equal(observes('export {runSession} from "./state.mjs";'),false);
+  assert.equal(observes('export {runSession as start} from "./state.mjs";'),false);
+  assert.equal(observes('const runSession=()=>1;export {runSession as start};'),false);
 });
 
 test('lexically bound local names are not mistaken for ambient globals',()=>{
