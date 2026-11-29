@@ -9,8 +9,8 @@ const {parse,observesDistributedSource}=require('../src/ast');
  * @param {'script'|'module'|'commonjs'} [sourceType]
  * @returns {boolean}
  */
-function observes(source,sourceType='module') {
-  return observesDistributedSource(parse(source,sourceType));
+function observes(source,sourceType='module',trustedAmbientGlobals=[]) {
+  return observesDistributedSource(parse(source,sourceType),new Map(),new Set(trustedAmbientGlobals));
 }
 
 test('unlisted free ambient identifiers are source-observation capabilities',()=>{
@@ -72,6 +72,12 @@ test('lexically shadowed global-object names remain local',()=>{
     'const root=globalThis;function read(root){return root.ambientFilesystem.source;}',
     'const root=globalThis;function read(){const root={};return root.ambientFilesystem?.source;}'
   ])assert.equal(observes(source),false,source);
+});
+
+test('custom ambient names require an explicit trust declaration',()=>{
+  assert.equal(observes('globalThis.appTag;'),true);
+  assert.equal(observes('globalThis.appTag;','module',['appTag']),false);
+  assert.equal(observes('const source=ambientFilesystem.source;','module',['ambientFilesystem']),false);
 });
 
 test('standard global properties and ordinary local object reads remain eligible',()=>{
