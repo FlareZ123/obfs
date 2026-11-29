@@ -4637,8 +4637,116 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       }
     }
   });
+  const timerAliases=new Set();
+  walk(ast,(node,parent,key,ancestors)=>{
+    if(node.type!=='VariableDeclarator'||parent?.type!=='VariableDeclaration'||
+       parent.kind!=='const'||node.id.type!=='Identifier')return;
+    if(node.init?.type==='Identifier'&&
+       ['setTimeout','setInterval'].includes(node.init.name)&&
+       !lexical.isBound(node.init.name,[...ancestors,node]))
+      timerAliases.add(node.id.name);
+    if(node.init?.type==='MemberExpression'&&
+       ['setTimeout','setInterval'].includes(node.init.computed?knownKey(node.init.property):
+         node.init.property.type==='Identifier'?node.init.property.name:null)&&
+       isGlobalRootExpression(node.init.object,[...ancestors,node]))
+      timerAliases.add(node.id.name);
+  });
+  const hostObjectMembers=new Map([
+    ['document',new Set(['body','head','documentElement','title','URL','documentURI',
+      'referrer','cookie','currentScript','scripts','forms','images','links','styleSheets',
+      'readyState','visibilityState','characterSet','compatMode','domain','location',
+      'defaultView','activeElement','scrollingElement','hidden','fullscreenElement',
+      'hasFocus','getElementById','getElementsByTagName','getElementsByClassName',
+      'querySelector','querySelectorAll','createElement','createElementNS','createTextNode',
+      'createDocumentFragment','createComment','createEvent','createRange','createTreeWalker',
+      'createNodeIterator','write','writeln','open','close','addEventListener',
+      'removeEventListener','dispatchEvent','adoptNode','importNode','createAttribute',
+      'createAttributeNS','createCDATASection','createProcessingInstruction','createDocumentType',
+      'exitFullscreen','requestStorageAccess','hasStorageAccess','getSelection',
+      'elementFromPoint','elementsFromPoint','caretRangeFromPoint','caretPositionFromPoint',
+      'startViewTransition'])],
+    ['navigator',new Set(['userAgent','language','languages','onLine','platform','vendor',
+      'appVersion','appName','product','productSub','cookieEnabled','hardwareConcurrency',
+      'deviceMemory','maxTouchPoints','webdriver','geolocation','mediaDevices','serviceWorker',
+      'clipboard','permissions','storage','credentials','locks','sendBeacon','share','canShare',
+      'vibrate','getBattery','connection','userAgentData','gpu','usb','bluetooth','wakeLock',
+      'keyboard','scheduling','serial','hid','xr','plugins','mimeTypes','javaEnabled',
+      'registerProtocolHandler','unregisterProtocolHandler','requestMediaKeySystemAccess',
+      'requestMIDIAccess','getGamepads','getInstalledRelatedApps'])],
+    ['performance',new Set(['now','timeOrigin','timing','navigation','memory','getEntries',
+      'getEntriesByType','getEntriesByName','mark','measure','clearMarks','clearMeasures',
+      'clearResourceTimings','setResourceTimingBufferSize','toJSON','addEventListener',
+      'removeEventListener','dispatchEvent','onresourcetimingbufferfull'])],
+    ['localStorage',new Set(['getItem','setItem','removeItem','clear','key','length'])],
+    ['sessionStorage',new Set(['getItem','setItem','removeItem','clear','key','length'])],
+    ['Object',new Set(['assign','create','defineProperty','defineProperties','freeze','seal',
+      'preventExtensions','isExtensible','isFrozen','isSealed','getOwnPropertyDescriptor',
+      'getOwnPropertyDescriptors','getOwnPropertyNames','getOwnPropertySymbols','getPrototypeOf',
+      'setPrototypeOf','keys','values','entries','fromEntries','hasOwn','is','prototype','name',
+      'length'])],
+    ['Math',new Set(['abs','acos','acosh','asin','asinh','atan','atan2','atanh','cbrt','ceil',
+      'clz32','cos','cosh','exp','expm1','floor','fround','hypot','imul','log','log1p','log2',
+      'log10','max','min','pow','random','round','sign','sin','sinh','sqrt','tan','tanh','trunc',
+      'E','LN10','LN2','LOG10E','LOG2E','PI','SQRT1_2','SQRT2'])],
+    ['Reflect',new Set(['apply','construct','defineProperty','deleteProperty','get',
+      'getOwnPropertyDescriptor','getPrototypeOf','has','isExtensible','ownKeys',
+      'preventExtensions','set','setPrototypeOf'])],
+    ['event',new Set(['type','target','currentTarget','eventPhase','bubbles','cancelable',
+      'defaultPrevented','timeStamp','composed','isTrusted','returnValue','cancelBubble',
+      'preventDefault','stopPropagation','stopImmediatePropagation','composedPath','initEvent',
+      'srcElement','path','view','detail','data','origin','lastEventId','ports'])]
+  ]);
+  /** @param {AstNode} expression @param {AstNode[]} ancestors @returns {string|null} */
+  function ambientHostObjectName(expression,ancestors) {
+    if(expression.type==='Identifier') {
+      if(hostObjectMembers.has(expression.name)&&!lexical.isBound(expression.name,ancestors))
+        return expression.name;
+      if(documentRoots.has(expression.name))return 'document';
+      if(performanceRoots.has(expression.name))return 'performance';
+      return null;
+    }
+    if(expression.type==='MemberExpression') {
+      const key=expression.computed?knownKey(expression.property):
+        expression.property.type==='Identifier'?expression.property.name:null;
+      if(key&&hostObjectMembers.has(key)&&
+         isGlobalRootExpression(expression.object,ancestors))return key;
+    }
+    return null;
+  }
   let observed=untrustedGlobalDestructure;
   walk(ast,(node,parent,key,ancestors)=>{
+    if(node.type==='MemberExpression') {
+      const field=node.computed?knownKey(node.property):
+        node.property.type==='Identifier'?node.property.name:null;
+      const hostRoot=ambientHostObjectName(node.object,ancestors);
+      if(hostRoot&&(field===null||
+         !hostObjectMembers.get(hostRoot)?.has(field)&&!trustedAmbientGlobals.has(field)))
+        observed=true;
+      if(field==='open'&&isGlobalRootExpression(node.object,ancestors))observed=true;
+    }
+    if(node.type==='Identifier'&&node.name==='open'&&!lexical.isBound('open',ancestors))
+      observed=true;
+    if(node.type==='MemberExpression'&&node.object.type==='Identifier'&&
+       node.object.name==='event'&&!lexical.isBound('event',ancestors)&&
+       (node.computed?knownKey(node.property):
+         node.property.type==='Identifier'?node.property.name:null)==='source')
+      observed=true;
+    if(node.type==='CallExpression') {
+      const callee=node.callee;
+      const timerMethod=callee.type==='Identifier'&&
+        (['setTimeout','setInterval'].includes(callee.name)&&
+         !lexical.isBound(callee.name,ancestors)||timerAliases.has(callee.name))?
+        callee.name:callee.type==='MemberExpression'&&
+          isGlobalRootExpression(callee.object,ancestors)?
+          (callee.computed?knownKey(callee.property):
+            callee.property.type==='Identifier'?callee.property.name:null):null;
+      if(timerMethod==='setTimeout'||timerMethod==='setInterval') {
+        const callback=node.arguments[0];
+        if(callback&&callback.type!=='FunctionExpression'&&
+           callback.type!=='ArrowFunctionExpression'&&
+           !resolveLocalFunction(callback,ancestors))observed=true;
+      }
+    }
     // Object spread and Object.assign read enumerable source values, invoking
     // host getters on a copied global object even when the later copy is local.
     if(node.type==='SpreadElement'&&parent?.type==='ObjectExpression'&&
