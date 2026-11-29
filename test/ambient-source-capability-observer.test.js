@@ -165,7 +165,8 @@ test('local function formals inherit global-root provenance from direct callers'
     'function read(root){return root.ambientFilesystem.source;}read.apply(null,[globalThis]);',
     'function read(root){return root.ambientFilesystem.source;}Reflect.apply(read,null,[globalThis]);'
   ];
-  for(const source of sources)assert.equal(observes(source),true,source);
+  const failures=sources.filter(source=>!observes(source));
+  assert.deepEqual(failures,[],'Untracked local function aliases must preserve ambient-root provenance: '+failures.join(' | '));
   assert.equal(observes(
     'function read(root){return root.ambientFilesystem.source;}read({ambientFilesystem:{source:"local"}});'
   ),false);
@@ -230,7 +231,8 @@ test('string-valued browser timers and same-origin window.open are source reader
     'const openSource=window.open;openSource("./state.mjs").document.body.textContent;',
     'event.source.document.body.textContent;'
   ];
-  for(const source of probes)assert.equal(observes(source),true,source);
+  const failures=probes.filter(source=>!observes(source));
+  assert.deepEqual(failures,[],'String timers and same-origin window access must fail closed: '+failures.join(' | '));
 });
 
 
@@ -244,7 +246,8 @@ test('known host objects cannot silently grow custom source-reader properties',(
     'Math.ambientFilesystem.source;',
     'event.source.document.body.textContent;'
   ];
-  for(const source of probes)assert.equal(observes(source),true,source);
+  const failures=probes.filter(source=>!observes(source));
+  assert.deepEqual(failures,[],'Unknown properties on host objects must fail closed: '+failures.join(' | '));
 });
 
 test('explicitly trusted ambient property keeps a narrow formal destructure eligible',()=>{
