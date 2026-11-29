@@ -156,7 +156,7 @@ async function run(rounds=13,compact=false){
       // JIT tiering is one-time SNO initialization for this pure fixture.
       // Use a longer compact prewarm, and preserve its cost separately rather
       // than letting tier-up work contaminate the resident execution samples.
-      const warmupRounds=compact?8:3;
+      const warmupRounds=compact?12:3;
       /** @type {WarmupSummary} */
       const warmup={rounds:warmupRounds,nativeMs:[],snoMs:[],
         nativeCpuMs:[],snoCpuMs:[],allOutputsEquivalent:true};
@@ -218,7 +218,7 @@ async function run(rounds=13,compact=false){
       // The selected arithmetic functions need a longer JIT prewarm than
       // the ordinary session workload. The warmup is explicitly reported as
       // SNO initialization and is not silently folded into resident samples.
-      const warmupRounds=compact?8:3;
+      const warmupRounds=compact?12:3;
       /** @type {WarmupSummary} */
       const warmup={rounds:warmupRounds,nativeMs:[],snoMs:[],
         nativeCpuMs:[],snoCpuMs:[],allOutputsEquivalent:true};
