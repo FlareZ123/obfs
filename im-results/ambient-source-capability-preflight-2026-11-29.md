@@ -1,6 +1,6 @@
 # Ambient source-capability preflight: lexical bindings and global roots
 
-**Status:** provisional engineering result; focused cross-platform validation pending. The last completed manual run (run 46232606532) was red only on two SCO positive-variant controls; the handler-wide trust-policy propagation was patched afterward. Runs 46241035836 and 46241418909 are queued, not green receipts.
+**Status:** provisional engineering result; focused cross-platform validation pending. Run 46232606532 was red on two SCO positive-variant controls; the handler-wide trust-policy propagation was patched afterward. Run 46241035836 then passed those SCO controls but failed 47 tests per OS because existing positive fixtures used custom host globals without declaring their benign values trusted. The failures were traced to the intended fail-closed behavior, not parity mismatches. Explicit per-fixture trust declarations have now been added for the reviewed `api`, output, and computed-key globals; the adversarial `api.observe(state)` case remains untrusted. Run 46241418909 also completed red before those fixture corrections. A fresh green run is still required.
 
 ## Problem
 
@@ -26,7 +26,7 @@ src/core.js exposes the programmatic option trustedAmbientGlobals: string[]. The
 - Existing closed-record fixtures no longer read an untrusted custom HOST_OBSERVATION global in positive cases; tamper cases still exercise that bridge.
 - Statement-flow fixtures explicitly trust only their reviewed appTag and hostApi host values.
 
-The focused regression step is wired into .github/workflows/manual-transform-safety.yml. The SCO handler-wide preflight now receives the same immutable trustedAmbientGlobals snapshot as the per-request compiler; otherwise safe custom-host controls were unnecessarily source-frozen.
+The focused regression step is wired into .github/workflows/manual-transform-safety.yml. The SCO handler-wide preflight now receives the same immutable trustedAmbientGlobals snapshot as the per-request compiler; otherwise safe custom-host controls were unnecessarily source-frozen. Existing cross-file, SRI, and host-lock fixtures now declare exact reviewed output/data globals instead of silently relying on ambient values.
 
 ## Validation status
 
