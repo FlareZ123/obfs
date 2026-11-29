@@ -1832,3 +1832,10 @@ Current incarnation `agent4-20261128T093122372Z-property-parity` unchanged lease
 - The focused Web IDL/Chromium workflow passed on Ubuntu and Windows: [46220445400](https://github.com/FlareZ123/obfs/actions/runs/46220445400). Its real Chromium strict-CSP local-Document differential and paired runtime/whole-process budget step both passed. The new local-record case requires exactly two payload property rewrites and native/emitted parity (result 57). Puppeteer receives an absolute Chromium executable path.
 - Updated the intermediate report on the integration branch with this evidence.
 - Full manual-validation run [46220172102](https://github.com/FlareZ123/obfs/actions/runs/46220172102) remains in progress on Ubuntu and Windows at the broad behavioral/adversarial suite step. Check it before release; do not substitute the focused greens for full-suite acceptance.
+
+
+### 2026-11-29 03:32 UTC budget-claim correction
+
+- Correction to the 03:29 entry: the local lexical-Document profile step in Web IDL workflow [46220445400](https://github.com/FlareZ123/obfs/actions/runs/46220445400) executed successfully, but `sims/agent4-v2-lexical-document-profile.js` explicitly reports ratios and does **not** enforce/certify the 2.5x ceiling. Do not describe it as a passing budget gate.
+- The full `manual-validation.yml` workflow contains separate threshold-enforcing paired profiles (`verified-record-session-profile.js` and `local-parameter-value-profile.js`) for other own-key and formal-value patterns. Their result is still pending, and they are not a direct 2.5x certification of the new lexical-Document captured-payload case.
+- Next performance step: add a dedicated paired-process profile for the new local-Document captured-payload case with an explicit `ratio <= 2.5` assertion, or clearly leave that budget question open. The static proof itself adds build-time analysis only; emitted runtime code is the property/identifier rename.
