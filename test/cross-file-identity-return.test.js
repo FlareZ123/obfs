@@ -175,6 +175,12 @@ test('global-object and alias access to an ambient source getter veto property r
   const state='export const state={secretField:23};';
   const variants=[
     ['globalThis property','const source=globalThis.ambientFilesystem.source;'],
+    ['function formal','function read(root){return root.ambientFilesystem.source;}const source=read(globalThis);'],
+    ['aliased function formal','const read=root=>root.ambientFilesystem.source;const alias=read;const source=alias(globalThis);'],
+    ['two-function formal relay','function read(root){return root.ambientFilesystem.source;}function relay(value){return read(value);}const source=relay(globalThis);'],
+    ['Function.call formal','function read(root){return root.ambientFilesystem.source;}const source=read.call(null,globalThis);'],
+    ['Function.apply formal','function read(root){return root.ambientFilesystem.source;}const source=read.apply(null,[globalThis]);'],
+    ['Reflect.apply formal','function read(root){return root.ambientFilesystem.source;}const source=Reflect.apply(read,null,[globalThis]);'],
     ['globalThis destructuring','const {ambientFilesystem}=globalThis;const source=ambientFilesystem.source;'],
     ['globalThis destructuring alias','const {ambientFilesystem:reader}=globalThis;const source=reader.source;'],
     ['globalThis rest destructuring','const {...copy}=globalThis;const source=copy.ambientFilesystem.source;'],
