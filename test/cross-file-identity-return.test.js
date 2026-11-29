@@ -243,3 +243,61 @@ test('global-object and alias access to an ambient source getter veto property r
     await fs.rm(dir,{recursive:true,force:true});
   }
 });
+
+
+test('ambient source capability escapes through exported parameters and aliased root wrappers',async()=>{
+  const state='export const state={secretField:23};';
+  /** @type {{label:string,utility:string,body:string}[]} */
+  const variants=[
+    {label:'exported function parameter',utility:'export function read(root){return root.ambientFilesystem.source;}',body:'import {read} from "./reader.mjs";const source=read(globalThis);'},
+    {label:'aliased Proxy constructor',utility:'export const unused=0;',body:'const ProxyCtor=Proxy;const root=new ProxyCtor(globalThis,{});const source=root.ambientFilesystem.source;'},
+    {label:'aliased Object.create',utility:'export const unused=0;',body:'const create=Object.create;const root=create(globalThis);const source=root.ambientFilesystem.source;'},
+    {label:'destructured Object.assign',utility:'export const unused=0;',body:'const {assign}=Object;const copy=assign({},globalThis);const source=copy.ambientFilesystem.source;'},
+    {label:'Reflect.get Object.assign',utility:'export const unused=0;',body:'const assign=Reflect.get(Object,"assign");const copy=assign({},globalThis);const source=copy.ambientFilesystem.source;'},
+    {label:'destructured Object.setPrototypeOf',utility:'export const unused=0;',body:'const {setPrototypeOf}=Object;const root={};setPrototypeOf(root,globalThis);const source=root.ambientFilesystem.source;'},
+    {label:'destructured Reflect.setPrototypeOf',utility:'export const unused=0;',body:'const {setPrototypeOf}=Reflect;const root={};setPrototypeOf(root,globalThis);const source=root.ambientFilesystem.source;'},
+    {label:'aliased Reflect.apply',utility:'export const unused=0;',body:'function read(root){return root.ambientFilesystem.source;}const {apply}=Reflect;const source=apply(read,null,[globalThis]);'},
+    {label:'Function.bind root argument',utility:'export const unused=0;',body:'function read(root){return root.ambientFilesystem.source;}const source=read.bind(null,globalThis)();'}
+  ];
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-agent3-ambient-capability-'));
+  try {
+    await atomicWrite(path.join(dir,'host.mjs'),
+      'import fs from "node:fs";'+
+      'Object.defineProperty(globalThis,"ambientFilesystem",{configurable:true,enumerable:true,get(){return {'+
+      'get source(){return fs.readFileSync(new URL("./state.mjs",import.meta.url),"utf8");}'+
+      '};}});');
+    /** @param {import('../src/core').SourceFile[]} sources */
+    async function execute(sources){
+      for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
+      const result=spawnSync(process.execPath,['--import','./host.mjs','./main.mjs'],{
+        cwd:dir,encoding:'utf8'
+      });
+      assert.equal(result.status,0,result.stderr);
+      return result.stdout;
+    }
+    /** @type {string[]} */
+    const failures=[];
+    for(const variant of variants){
+      const files=/** @type {import('../src/core').SourceFile[]} */([
+        {path:'state.mjs',sourceType:'module',code:state},
+        {path:'reader.mjs',sourceType:'module',code:variant.utility},
+        {path:'main.mjs',sourceType:'module',code:
+          'import {state} from "./state.mjs";'+variant.body+
+          'console.log(JSON.stringify([source.includes("secretField"),state.secretField]));'}
+      ]);
+      const baseline=await execute(files);
+      const output=obfuscateFiles(files,{
+        mode:'coo',seed:'agent3-ambient-capability-'+variant.label,
+        closedWorld:true,strings:false,identifiers:false
+      });
+      const emitted=await execute(output.files);
+      if(emitted!==baseline||output.crossFile.properties!==0)
+        failures.push(variant.label+': baseline='+baseline.trim()+
+          ' emitted='+emitted.trim()+' crossFile.properties='+output.crossFile.properties);
+    }
+    assert.deepEqual(failures,[],
+      'Every source-capable alias must veto property rewriting:\n'+failures.join('\n'));
+  } finally {
+    await fs.rm(dir,{recursive:true,force:true});
+  }
+});
