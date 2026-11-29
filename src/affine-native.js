@@ -163,8 +163,9 @@ function lowerAffineNative(source,sourceType,options) {
  * integer range. The public case structure is trivially invertible and
  * provides no security advantage over a native arithmetic baseline.
  *
- * This opt-in experiment measures the runtime/complexity tradeoff for an
- * affine case variant with a substantially shorter critical path.
+ * This opt-in experiment measures the runtime/complexity tradeoff for a
+ * compact affine case variant. The source expression is shorter, but JIT
+ * code generation may be identical to the temporary form.
  * @param {number[]} steps
  * @param {string} parameter
  * @param {Buffer} entropy
