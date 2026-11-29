@@ -3598,6 +3598,7 @@ function createLexicalBindingResolver(ast) {
    * Shorthand property values are visited separately and remain references.
    * @param {AstNode|null} parent
    * @param {string|null} key
+   * @param {AstNode[]} ancestors
    * @returns {boolean}
    */
   function isGrammarIdentifier(parent,key,ancestors) {
@@ -3648,6 +3649,7 @@ function createLexicalBindingResolver(ast) {
    * @param {AstNode} node
    * @param {AstNode|null} parent
    * @param {string|null} key
+   * @param {AstNode[]} ancestors
    * @returns {boolean}
    */
   function isReference(node,parent,key,ancestors) {
