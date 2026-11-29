@@ -51,6 +51,45 @@ const variants=[
     answer:17
   },
   {
+    name:'computed-static-write-is-conservatively-refused',
+    source:[
+      'const record={__proto__:null};',
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'record["title"]=hidden;',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:false,
+    shouldRename:false,
+    answer:17
+  },
+  {
+    name:'direct-eval-record-write-is-conservatively-refused',
+    source:[
+      'const record={__proto__:null};',
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'eval("record.title=hidden");',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:false,
+    shouldRename:false,
+    answer:17
+  },
+  {
+    name:'own-setter-observes-function-source',
+    source:[
+      'const record={set title(value){globalThis.observedSource=String(value);}};',
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'record.title=hidden;',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:true,
+    shouldRename:false,
+    answer:17
+  },
+  {
     name:'inherited-title-setter-is-source-observer',
     source:[
       'const record={};',
