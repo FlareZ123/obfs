@@ -4299,12 +4299,19 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
               }
               if(baseGlobalRoots.has(field))
                 aliasesChanged=addGlobalRootAlias(alias.name,aliasScope)||aliasesChanged;
-              else if(field==='process')aliasesChanged=processRoots.add(alias.name)||aliasesChanged;
-              else if(field==='require')aliasesChanged=requireRoots.add(alias.name)||aliasesChanged;
-              else if(field==='module')aliasesChanged=moduleRoots.add(alias.name)||aliasesChanged;
-              else if(field==='document')aliasesChanged=documentRoots.add(alias.name)||aliasesChanged;
-              else if(field==='performance')aliasesChanged=performanceRoots.add(alias.name)||aliasesChanged;
-              else if(browserReaders.has(field))aliasesChanged=browserReaders.add(alias.name)||aliasesChanged;
+              else if(field==='process'&&!processRoots.has(alias.name)) {
+                processRoots.add(alias.name);aliasesChanged=true;
+              } else if(field==='require'&&!requireRoots.has(alias.name)) {
+                requireRoots.add(alias.name);aliasesChanged=true;
+              } else if(field==='module'&&!moduleRoots.has(alias.name)) {
+                moduleRoots.add(alias.name);aliasesChanged=true;
+              } else if(field==='document'&&!documentRoots.has(alias.name)) {
+                documentRoots.add(alias.name);aliasesChanged=true;
+              } else if(field==='performance'&&!performanceRoots.has(alias.name)) {
+                performanceRoots.add(alias.name);aliasesChanged=true;
+              } else if(browserReaders.has(field)&&!browserReaders.has(alias.name)) {
+                browserReaders.add(alias.name);aliasesChanged=true;
+              }
               else if(field==='Object'||field==='Reflect')
                 aliasesChanged=addGlobalRootAlias(alias.name,aliasScope)||aliasesChanged;
             }
