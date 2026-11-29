@@ -16,7 +16,7 @@ The distributed-source observer uses that resolution to fail closed on unbound n
 
 Reflective reads are included for Reflect.get, Object.getOwnPropertyDescriptor, and related forms; global-object enumeration is covered for Object/Reflect key, value, and descriptor operations. globalThis.globalThis is recognized as another path to the global object. Re-export specifier names are treated as module grammar rather than runtime free references.
 
-src/core.js exposes the programmatic option trustedAmbientGlobals: string[]. This is an explicit caller trust declaration for exact ambient names/property names that have been reviewed as unable to inspect original source bytes. It is needed for ordinary custom host integrations such as the appTag and hostApi fixtures. It must not be used for filesystem bridges, loaders, source getters, or opaque host capabilities.
+src/core.js exposes the programmatic option trustedAmbientGlobals: string[]. The SCO handler snapshots and forwards the same reviewed policy into per-request obfuscation, and selected SCO handlers preserve the option. This is an explicit caller trust declaration for exact ambient names/property names that have been reviewed as unable to inspect original source bytes. It is needed for ordinary custom host integrations such as the appTag and hostApi fixtures. It must not be used for filesystem bridges, loaders, source getters, or opaque host capabilities.
 
 ## Reproduction and regression coverage
 
