@@ -4,6 +4,7 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const {spawnSync}=require('node:child_process');
+const vm=require('node:vm');
 const {test}=require('node:test');
 const {obfuscateFiles}=require('../src');
 
@@ -145,3 +146,37 @@ for(const item of variants){
       JSON.stringify({name:item.name,baseline,evidence}));
   });
 }
+
+
+/**
+ * Execute classic scripts in one shared global lexical environment.
+ * @param {string[]} sources
+ * @returns {{answer:number,source:string}}
+ */
+function executeSharedScripts(sources){
+  const context=vm.createContext({});
+  for(const source of sources)vm.runInContext(source,context);
+  return {answer:context.answer,source:context.observedSource};
+}
+
+test('classic sibling script source observer vetoes private-function rewrite',()=>{
+  const sources=[
+    [
+      'const payload={answer:7};',
+      'function hidden(){return payload.answer;}',
+      'globalThis.answer=hidden();'
+    ].join('\n'),
+    'globalThis.observedSource=hidden.toString();'
+  ];
+  const baseline=executeSharedScripts(sources);
+  assert.equal(baseline.answer,7);
+  assert.match(baseline.source,/payload\\.answer/u);
+  const output=obfuscateFiles(sources.map((code,index)=>({
+    path:index===0?'first.js':'second.js',sourceType:'script',code
+  })),{
+    mode:'coo',seed:'agent2-classic-shared-source-observer',
+    closedWorld:true,identifiers:false,properties:true,strings:false
+  });
+  const emitted=executeSharedScripts(output.files.map(file=>String(file.code)));
+  assert.deepEqual(emitted,baseline);
+});
