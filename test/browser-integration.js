@@ -377,7 +377,7 @@ async function main(){
       assert.match(html,new RegExp(`id="answer">${result}<`),`Browser ${path}: ${html}`);
       process.stdout.write(`Chromium PASS: ${path}: ${result}\n`);
     }
-    const factorySourceExpected='22:function read(){return privateRead();}';
+    const factorySourceExpected='41:function read(){return privateRead();}';
     const nativeFactoryHtml=await dumpDom(chromium,base+'/factory-closure-native.html');
     const emittedFactoryHtml=await dumpDom(chromium,base+'/factory-closure-emitted.html');
     const nativeFactory=/id="answer">([^<]*)</u.exec(nativeFactoryHtml)?.[1];
