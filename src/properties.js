@@ -372,9 +372,12 @@ function collectOwnedConstantKeys(ast,rootName,bindings,scopes) {
  * @param {Map<string,string>} [importedSourceKeys] Verified string imports used only to detect source observation; this may include keys unrelated to the owner's fields.
  * @param {Set<string>} [importedPrimitives] Verified immutable primitive results from the exact ESM graph.
  * @param {boolean} [allowDirectReflection] Allow a closed-world caller to rewrite a narrowly proved direct reflective key.
+ * @param {string[]} [additionalRootNames] Other local bindings proven to be results of the same closed-world factory.
  * @returns {{aliases:Set<string>,members:AstNode[],memberNames:Map<AstNode,string>,patterns:AstNode[],patternNames:Map<AstNode,string>,inChecks:AstNode[],reflections:{call:AstNode,key:AstNode,property:string}[],forwardedCalls:Set<AstNode>}|null}
  */
-function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new Map(), importedConsumers=new Map(), importedConstantKeys=new Map(), importedSourceKeys=importedConstantKeys, importedPrimitives=new Set(), allowDirectReflection=false) {
+function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new Map(), importedConsumers=new Map(), importedConstantKeys=new Map(), importedSourceKeys=importedConstantKeys, importedPrimitives=new Set(), allowDirectReflection=false, additionalRootNames=[]) {
+  const rootNames=new Set([rootName,...additionalRootNames]);
+  if([...rootNames].some(name=>bindings.get(name)!==1))return null;
   if(observesFunctionSource(ast,importedSourceKeys,new Set(),new Set(),importedPrimitives)) return null;
   /** @type {Map<string,{node:AstNode,params:AstNode[],forwardIndex:number,returnsRoot?:boolean,external?:boolean,consumerIndex?:number}>} */
   const functions = new Map();
@@ -393,7 +396,7 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
         const params = node.params;
         const returned=node.body.body[0].argument.name;
         forwardIndex = params.findIndex(p => p.type === 'Identifier' && p.name === returned);
-        returnsRoot = !params.length && returned === rootName;
+        returnsRoot = !params.length && rootNames.has(returned);
       }
       functions.set(node.id.name,{node,params:node.params,forwardIndex,returnsRoot});
     }
@@ -436,7 +439,7 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
         }
         if (body?.type === 'Identifier') {
           const index=value.params.findIndex((/** @type {AstNode} */ p)=>p.name===body.name);
-          const returnsRoot=!value.params.length && body.name===rootName;
+          const returnsRoot=!value.params.length && rootNames.has(body.name);
           if (index>=0 || returnsRoot) functions.set(node.id.name,{
             node:value,params:value.params,forwardIndex:index,returnsRoot
           });
@@ -496,6 +499,12 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
   }
 
   const scopes=collectBindingScopes(ast);
+  // Multiple factory results are grouped only when every binding is unique
+  // and all roots resolve in the same lexical scope.
+  if(rootNames.size>1){
+    const rootScope=scopes.get(rootName);
+    if(!rootScope||[...rootNames].some(name=>scopes.get(name)!==rootScope))return null;
+  }
   // Most owners use direct known member names and need no constant-key scan.
   // Build the same per-owner key facts only when a computed identifier read
   // actually requests them, retaining all original lexical/order gates.
@@ -518,11 +527,12 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
   // Every holder use must read that same slot into a local binding. Unknown
   // indexes, mutation, reflection and all holder escapes retain original keys.
   const holderIdentifierUses=identifierUses;
-  /** @type {Map<string,{index:number}>} */
+  /** @type {Map<string,Set<number>>} */
   const privateOwnerTuples=new Map();
   /** @type {Set<AstNode>} */
   const privateArrayLiteralElements=new Set();
-  for(const decl of tupleDeclarations.get(rootName)??[]){
+  const tupleCarrierDeclarations=new Set([...rootNames].flatMap(name=>tupleDeclarations.get(name)??[]));
+  for(const decl of tupleCarrierDeclarations){
     if(decl.id.type!=='Identifier'||decl.id.name===rootName||
        parents.get(decl)?.type!=='VariableDeclaration'||
        parents.get(decl)?.kind!=='const'||
@@ -531,9 +541,9 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
        decl.init?.type!=='ArrayExpression'||decl.init.elements.length<1||
        decl.init.elements.length>8)continue;
     const elements=/** @type {(AstNode|null)[]} */(decl.init.elements);
-    const index=elements.findIndex(element=>
-      element?.type==='Identifier'&&element.name===rootName);
-    if(index<0||elements.some((element,slot)=>slot===index?false:
+    const indices=new Set(elements.flatMap((element,index)=>
+      element?.type==='Identifier'&&rootNames.has(element.name)?[index]:[]));
+    if(!indices.size||elements.some((element,slot)=>indices.has(slot)?false:
       !element||element.type!=='Literal'||
       !(element.value===null||['string','number','boolean','bigint'].includes(typeof element.value))))continue;
     const holder=decl.id.name;
@@ -548,7 +558,8 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
          (parent?.type==='MethodDefinition'||parent?.type==='PropertyDefinition')&&
            key==='key'&&!parent.computed)continue;
       const read=parent?.type==='MemberExpression'&&key==='object'&&!parent.optional&&
-        parent.computed&&parent.property.type==='Literal'&&parent.property.value===index;
+        parent.computed&&parent.property.type==='Literal'&&
+        typeof parent.property.value==='number'&&indices.has(parent.property.value);
       const receiver=read?parents.get(parent):null;
       if(!ancestors.includes(scope)||!read||
          receiver?.type!=='VariableDeclarator'||receiver.init!==parent||
@@ -559,19 +570,21 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
       }
     }
     if(valid){
-      privateOwnerTuples.set(holder,{index});
-      privateArrayLiteralElements.add(/** @type {AstNode} */(elements[index]));
+      privateOwnerTuples.set(holder,indices);
+      for(const index of indices)
+        privateArrayLiteralElements.add(/** @type {AstNode} */(elements[index]));
     }
   }
   // A private record with one owner-valued field can forward that owner
   // through static property reads. Inert companion fields cannot observe the
   // owner during record creation. The record and its selected member must
   // remain private; any escape, mutation or reflection suspends the proof.
-  /** @type {Map<string,string>} */
+  /** @type {Map<string,Set<string>>} */
   const privateOwnerRecords=new Map();
   /** @type {Set<AstNode>} */
   const privateRecordLiteralValues=new Set();
-  for(const decl of recordDeclarations.get(rootName)??[]){
+  const recordCarrierDeclarations=new Set([...rootNames].flatMap(name=>recordDeclarations.get(name)??[]));
+  for(const decl of recordCarrierDeclarations){
     if(decl.id.type!=='Identifier'||decl.id.name===rootName||
        parents.get(decl)?.type!=='VariableDeclaration'||
        parents.get(decl)?.kind!=='const'||
@@ -581,10 +594,9 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
        decl.init.properties.length<1||decl.init.properties.length>8)continue;
     const fields=/** @type {AstNode[]} */ (decl.init.properties);
     const names=new Set();
-    /** @type {AstNode|null} */
-    let ownedValue=null;
-    /** @type {string|null} */
-    let ownedKey=null;
+    /** @type {AstNode[]} */
+    const ownedValues=[];
+    const ownedKeys=new Set();
     let safe=true;
     for(const field of fields){
       if(field.type!=='Property'||field.kind!=='init'||field.computed||
@@ -599,10 +611,9 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
         break;
       }
       names.add(name);
-      if(field.value.type==='Identifier'&&field.value.name===rootName){
-        if(ownedValue!==null){safe=false;break;}
-        ownedValue=field.value;
-        ownedKey=name;
+      if(field.value.type==='Identifier'&&rootNames.has(field.value.name)){
+        ownedValues.push(field.value);
+        ownedKeys.add(name);
       }else if(field.value.type!=='Literal'||
           !(field.value.value===null||
             ['string','number','boolean','bigint'].includes(typeof field.value.value))){
@@ -610,7 +621,7 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
         break;
       }
     }
-    if(!safe||!ownedValue||ownedKey===null)continue;
+    if(!safe||!ownedValues.length)continue;
     const holder=decl.id.name;
     const scope=scopes.get(holder);
     if(!scope||scope!==scopes.get(rootName))continue;
@@ -621,8 +632,10 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
          parent?.type==='MemberExpression'&&key==='property'&&!parent.computed||
          (parent?.type==='MethodDefinition'||parent?.type==='PropertyDefinition')&&
            key==='key'&&!parent.computed)continue;
-      const read=parent?.type==='MemberExpression'&&key==='object'&&!parent.optional&&
-        (parent.computed?staticString(parent.property):staticName(parent.property))===ownedKey;
+      const memberName=parent?.type==='MemberExpression'&&
+        (parent.computed?staticString(parent.property):staticName(parent.property));
+      const read=parent?.type==='MemberExpression'&&key==='object'&&
+        !parent.optional&&typeof memberName==='string'&&ownedKeys.has(memberName);
       const receiver=read?parents.get(parent):null;
       if(!ancestors.includes(scope)||!read||
          receiver?.type!=='VariableDeclarator'||receiver.init!==parent||
@@ -633,8 +646,8 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
       }
     }
     if(safe){
-      privateOwnerRecords.set(holder,ownedKey);
-      privateRecordLiteralValues.add(ownedValue);
+      privateOwnerRecords.set(holder,ownedKeys);
+      for(const value of ownedValues)privateRecordLiteralValues.add(value);
     }
   }
   /** @type {Set<string>} */
@@ -730,7 +743,7 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
     if(privateValue)privateFunctionNodes.add(binding.node);
   }
 
-  const aliases = new Set([rootName]);
+  const aliases = new Set([...rootNames]);
   /**
    * Return the only alias fact needed to resolve an expression. A null result
    * is already proved from this root through a private carrier or captured
@@ -744,11 +757,14 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
     if(expression.type==='MemberExpression'&&!expression.optional&&
        expression.computed&&expression.object.type==='Identifier'&&
        expression.property.type==='Literal'&&
-       expression.property.value===privateOwnerTuples.get(expression.object.name)?.index)return null;
+       typeof expression.property.value==='number'&&
+       privateOwnerTuples.get(expression.object.name)?.has(expression.property.value))return null;
     if(expression.type==='MemberExpression'&&!expression.optional&&
-       expression.object.type==='Identifier'&&
-       (expression.computed?staticString(expression.property):staticName(expression.property))===
-         privateOwnerRecords.get(expression.object.name))return null;
+       expression.object.type==='Identifier'){
+      const knownKeys=privateOwnerRecords.get(expression.object.name);
+      const name=expression.computed?staticString(expression.property):staticName(expression.property);
+      if(knownKeys&&name!==null&&knownKeys.has(name))return null;
+    }
     if(expression.type==='CallExpression'&&expression.callee.type==='Identifier'){
       const fn=functions.get(expression.callee.name);
       if(!fn)return false;
@@ -772,7 +788,7 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
   /** @type {Map<string,{target:string,remaining:Set<string>}[]>} */
   const aliasWatchers=new Map();
   /** @type {string[]} */
-  const pending=[rootName];
+  const pending=[...aliases];
   /** @param {string} name @returns {boolean} */
   function addAlias(name) {
     if(aliases.has(name))return false;
@@ -845,7 +861,7 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
     if (declaration.type !== 'ExportNamedDeclaration' ||
         declaration.declaration?.type !== 'VariableDeclaration') continue;
     for (const decl of declaration.declaration.declarations) {
-      if (decl.id.type === 'Identifier' && decl.id.name !== rootName && aliases.has(decl.id.name)) {
+      if (decl.id.type === 'Identifier' && !rootNames.has(decl.id.name) && aliases.has(decl.id.name)) {
         return null;
       }
     }

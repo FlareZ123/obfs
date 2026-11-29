@@ -140,3 +140,16 @@ for(const mode of /** @type {const} */ (['coo','sno'])) {
     assert.deepEqual(await observeModule(output.code),native);
   });
 }
+
+for(const mode of /** @type {const} */ (['coo','sno'])) {
+  test(mode+' legacy local-owner proof preserves exported ESM factory-closure reader source',async()=>{
+    const source='function make(){return {secretField:17,otherField:5};}'+
+      'const owner=make();'+
+      'export function publicReader(){return owner.secretField+owner.otherField;}';
+    const native=await observeModule(source);
+    const output=compileModule(mode,source);
+    assert.equal(output.metrics.properties,0,
+      'Factory-created private owner is captured by an exported, source-observable callable');
+    assert.deepEqual(await observeModule(output.code),native);
+  });
+}
