@@ -46,6 +46,7 @@ The integration test also includes a genuine global Document sink. In that case 
 - `Object.defineProperty` installs an own accessor before the write: refused.
 - Deleting the own data slot before the write: refused.
 - Existing own data slot with a hostile inherited setter: admitted; the own slot shadows the setter.
+- Function-valued object-literal `__proto__`: refused; the special prototype initializer is not treated as an own data slot.
 
 The Agent 2 regression matrix was also copied into the integration branch and passed.
 
@@ -70,13 +71,20 @@ Two pre-existing fixtures were inconsistent with their assertions:
 
 These are test corrections, not relaxations of the source-observer checks.
 
-## Browser validation in progress
+## Browser validation
 
-`test/agent4-v2-inert-lexical-document-browser.js` now adds a real Chromium case where a private local `document` record stores a function that captures a two-field payload. It requires two property renames and native/emitted parity under strict CSP.
+The focused Web IDL/Chromium workflow passed on both Ubuntu and Windows at [46220445400](https://github.com/FlareZ123/obfs/actions/runs/46220445400). Its Ubuntu job completed:
 
-The first Web IDL workflow attempt passed 239 Node tests and its Web IDL, Blob, and URL Chromium differentials, but stopped at an unrelated Agent 1 Puppeteer launch: `puppeteer-core` received the command name `google-chrome` instead of an absolute executable path. The workflow now resolves `google-chrome` with `command -v` and passes that absolute path. A rerun including the new Chromium case is pending.
+- Real Chromium local lexical-Document strict-CSP and inherited-setter differential.
+- Node local-Document source-observer positive and hostile controls.
+- Paired runtime and whole-process budget for the verified local-Document record.
+- Strict source-transform JSDoc typing.
 
-A full `manual-validation.yml` run is also pending. No full-suite or browser release claim is made yet.
+The new real-Chromium case stores a function that captures a two-field payload in a private local `document.title` data slot. It requires two property rewrites and native/emitted browser parity. The first run reached the case and showed matching native/emitted value 57 but failed the harness's stale expected value 42; the expectation was corrected to 57. A later run encountered transient Chromium/DBus errors before the test, and the subsequent complete run passed.
+
+The workflow also resolves `google-chrome` to an absolute executable path for Puppeteer Core. The earlier Web IDL browser attempts are not acceptance evidence; the successful run above is.
+
+The full `manual-validation.yml` run [46220172102](https://github.com/FlareZ123/obfs/actions/runs/46220172102) is still in progress. No full-suite or overall release acceptance claim is made yet.
 
 ## Limitations and next work
 
