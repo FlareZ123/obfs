@@ -607,7 +607,7 @@ function createScoHandler(sourceFiles,options={}) {
   if(interfileSourceObserver && allowedHosts?.length) {
     throw new TypeError('Host locking cannot preserve observable source bytes');
   }
-  const prepared = closedWorld ? renameCrossFileProperties(normalized,randomBytes(24).toString('hex')).files : normalized;
+  const prepared = closedWorld ? renameCrossFileProperties(normalized,randomBytes(24).toString('hex'),trustedAmbientGlobalSet).files : normalized;
   const inputs = new Map(prepared.map(f=>[f.path,f]));
   // The server's admission and authorization configuration belongs to this
   // handler instance. Keep an owned startup snapshot so later mutations of a
