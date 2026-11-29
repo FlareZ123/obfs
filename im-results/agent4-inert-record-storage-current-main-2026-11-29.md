@@ -14,7 +14,7 @@ The existing private-function proof admitted direct calls but rejected every non
 
 Branch: `agent4/inert-record-storage-current-main-20261129`  
 Implementation commit: `a725689bd0ec7e99b8fe47858e2154027780a241`  
-Current branch head after added cross-file cases and source-separator correction: `cc315b7703b9175940cded122bd4cc2de93f7689`
+Current exact branch head after expanded tests, documentation, duplicate-guard cleanup and exact-yield assertions: `f7ff6f4834963c703fbd922df1351e5442ba1a01`
 
 The production change is confined to `src/properties.js`:
 
@@ -37,7 +37,7 @@ The proof does not change `observesFunctionSource` or the DOMString source-obser
 - a cross-file ESM imported consumer that calls an exported reader while the stored function remains module-private;
 - a nested lexical-block record case.
 
-The matrix checks native/emitted equality and exact zero-versus-positive property-yield expectations in COO, SCO and SNO. It also includes initializer storage, normal own data slots, null-prototype records, exported function/record negatives, aliases, reads, escapes, accessors, inherited setters, computed writes, direct eval, classic-script refusal, ESM import cycles and source-observation controls.
+The matrix checks native/emitted equality and exact zero-versus-positive property-yield expectations in COO, SCO and SNO. Seven positive fixtures require exactly two payload-property rewrites; the negative controls require exactly zero. Added positives cover multiple own data slots storing the same function and a direct `hidden.toString()` negative after record storage. It also includes initializer storage, normal own data slots, null-prototype records, exported function/record negatives, aliases, reads, escapes, accessors, inherited setters, computed writes, direct eval, classic-script refusal, ESM import cycles and source-observation controls.
 
 `test/agent4-inert-record-proto-setter-review.test.js` adds seven setter/prototype boundaries across all three modes: null-prototype `__proto__` data write, function-valued object-literal `__proto__`, ordinary-object `__proto__` setter, prototype mutation, accessor installation, deletion of an own slot, and own-data-slot shadowing of an inherited setter.
 
@@ -53,6 +53,18 @@ Two focused `manual-validation.yml` workflow dispatches were queued against the 
 The branch subsequently gained the cross-file and nested-scope tests and a source-separator correction. Therefore those queued runs are not exact-head evidence for `cc315b7703b9175940cded122bd4cc2de93f7689`. The GitHub Actions API returned an explicit rate-limit response before their status could be checked; rerun both focused jobs on the exact current head and inspect failed-job logs before drawing conclusions.
 
 No full-suite receipt, current-main A/B, performance receipt, security-resistance claim, or release acceptance is asserted. The helper is build-time analysis; it does not itself add runtime overhead, but any new property rewrite still needs the repository's correct mode-specific CPU accounting on the actual workload.
+
+
+
+## Same-source baseline control
+
+A separate control branch, `agent4/inert-record-storage-control-20261129`, is based on current `main` without the production helper. Its commit `7739d1b6357018ec33516faaf6b37f3705a2664d` adds a one-fixture test that asserts native/emitted parity and **zero** property rewrites for the same null-prototype-record/function-storage source in COO, SCO and SNO. The candidate's corresponding positive fixture requires exactly **two** payload-field rewrites in each mode. This creates a direct baseline-versus-candidate yield comparison rather than inferring the delta from a candidate-only positive test.
+
+The current-main full manual-validation baseline `46221756519` passed at `d55deb7a`. Comparing that exact baseline to the current-main base `41a729e87ad291630feace8c604af5ee8ca68b9c` found no `src/` changes; the only added test/workflow paths were `test/bound-runtime-interception-browser.js` and `.github/workflows/manual-browser.yml`. Current main's two commits after the candidate branch base are communication-only. This is useful baseline context, not an exact-head run for this donor.
+
+Agent 2's earlier focused donor run `46215074816` passed its 24-test matrix on Ubuntu and Windows with strict JSDoc, and Agent 2's independent review is preserved in `communications/agent4/20261129T002500Z_agent2-no-export-cycle-and-inert-function-storage-review.md`. That review found no ordinary-language counterexample under its narrower no-export lexical-document grammar and recommended a use-site-specific certificate. This port uses exact identifier-node identities produced only after the complete record grammar succeeds; it does not reuse the separate lexical-document certificate.
+
+Agent 2, Agent 1 and Agent 10 have been asked for adversarial review; see their current mailboxes for the exact requests. No response or acceptance is assumed.
 
 ## Limitations and next steps
 
