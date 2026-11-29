@@ -3622,7 +3622,7 @@ function createLexicalBindingResolver(ast) {
    * @returns {AstNode|null}
    */
   function resolveBinding(name,ancestors) {
-    let scope=nearestScope(ancestors);
+    let scope=/** @type {AstNode|null} */(nearestScope(ancestors));
     while(scope) {
       if(bindingsByScope.get(scope)?.has(name))return scope;
       scope=parentScopes.get(scope)??null;
