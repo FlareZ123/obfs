@@ -197,6 +197,23 @@ async function main(){
   const factoryEntry=factorySet.files.find(file=>file.path==='factory-entry.mjs');
   assert.ok(String(factoryEntry?.code).includes('window.hostApi.accept('));
 
+  // An externally imported reader exposes its own native function source to
+  // the page host, while its private direct-call-only helper owns the factory
+  // object reads. The host observer is deliberately outside compiler input.
+  const factoryClosureSource=
+    'function make(){return {secretValue:29,otherValue:12};}const owner=make();'+
+    'function privateRead(){return owner.secretValue+owner.otherValue;}'+
+    'export function read(){return privateRead();}';
+  const factoryClosureSet=obfuscateFiles([{
+    path:'factory-closure-state.mjs',sourceType:'module',code:factoryClosureSource
+  }],{mode:'coo',closedWorld:false,seed:'chrome-factory-source-stable-reader',
+    identifiers:false,strings:false});
+  assert.equal(factoryClosureSet.files[0].metrics.objects,1);
+  assert.equal(factoryClosureSet.files[0].metrics.properties,2);
+  assert.doesNotMatch(String(factoryClosureSet.files[0].code),/secretValue|otherValue/u);
+  assert.match(String(factoryClosureSet.files[0].code),
+    /export function read\(\)\{return privateRead\(\);\}/u);
+
   const iifeSet=obfuscateFiles([
     {path:'factory-iife-state.mjs',sourceType:'module',
       code:'export const state=(()=>({secretValue:29,otherValue:12}))();'},
@@ -306,6 +323,16 @@ async function main(){
   content.set('/factory.html','<!doctype html><html><body><div id="answer">initial</div>'+
     '<script>window.hostApi={accept:function(value){document.getElementById("answer").textContent=String(value)}};</script>'+
     '<script type="module" src="/factory-entry.mjs"></script></body></html>');
+  content.set('/factory-closure-native/factory-closure-state.mjs',factoryClosureSource);
+  content.set('/factory-closure-emitted/factory-closure-state.mjs',
+    String(factoryClosureSet.files[0].code));
+  /** @param {'native'|'emitted'} variant */
+  const factoryClosurePage=variant=>'<!doctype html><html><body><div id="answer">initial</div>'+
+    '<script type="module">import {read} from "/factory-closure-'+variant+
+    '/factory-closure-state.mjs";document.getElementById("answer").textContent='+
+    'String(read())+":"+read.toString();</script></body></html>';
+  content.set('/factory-closure-native.html',factoryClosurePage('native'));
+  content.set('/factory-closure-emitted.html',factoryClosurePage('emitted'));
   content.set('/factory-iife.html','<!doctype html><html><body><div id="answer">initial</div>'+
     '<script>window.hostApi={accept:function(value){document.getElementById("answer").textContent=String(value)}};</script>'+
     '<script type="module" src="/factory-iife-entry.mjs"></script></body></html>');
@@ -350,6 +377,15 @@ async function main(){
       assert.match(html,new RegExp(`id="answer">${result}<`),`Browser ${path}: ${html}`);
       process.stdout.write(`Chromium PASS: ${path}: ${result}\n`);
     }
+    const factorySourceExpected='22:function read(){return privateRead();}';
+    const nativeFactoryHtml=await dumpDom(chromium,base+'/factory-closure-native.html');
+    const emittedFactoryHtml=await dumpDom(chromium,base+'/factory-closure-emitted.html');
+    const nativeFactory=/id="answer">([^<]*)</u.exec(nativeFactoryHtml)?.[1];
+    const emittedFactory=/id="answer">([^<]*)</u.exec(emittedFactoryHtml)?.[1];
+    assert.equal(nativeFactory,factorySourceExpected,'native external reader source');
+    assert.equal(emittedFactory,nativeFactory,'emitted reader source remains externally observable and exact');
+    process.stdout.write('Chromium PASS: factory-closure source parity '+emittedFactory+'\\n');
+
     const aliasHtml=await dumpDom(chromium,
       `http://127.1:${addr.port}/ipv4-alias.html`);
     assert.match(aliasHtml,/id="answer">alias-authorized</,
