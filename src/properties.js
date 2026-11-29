@@ -381,17 +381,42 @@ function collectAmbientBindingScopes(ast) {
  * explicitly admitted by the source-observer contract. An unknown global can
  * be a getter-backed source reader even when the source contains no call.
  *
- * The intentionally small ambient allowlist matches the source-island policy:
- * primitive constants, direct JSON.stringify calls, and direct console.log
- * statements. All other free names, import.meta, dynamic import, with, and
- * dynamic this are treated as opaque.
+ * The ambient allowlist admits standard ECMAScript/Node intrinsics whose
+ * source-reader behavior is separately analyzed by observesDistributedSource.
+ * Unknown globals and unrecognized process properties remain opaque.
  * @param {AstNode} ast
  * @returns {boolean}
  */
 function hasUnprovedAmbientReferences(ast) {
   const scopes=collectAmbientBindingScopes(ast);
   let opaque=false;
-  /** @param {AstNode|null} parent @param {string|null} key */
+  const safeAmbientNames=new Set([
+    'undefined','NaN','Infinity','JSON','Object','Reflect','Math','Number','String',
+    'Boolean','BigInt','Symbol','Array','Date','RegExp','Promise','Map','Set',
+    'WeakMap','WeakSet','ArrayBuffer','SharedArrayBuffer','DataView','Uint8Array',
+    'Int8Array','Uint8ClampedArray','Int16Array','Uint16Array','Int32Array',
+    'Uint32Array','Float32Array','Float64Array','BigInt64Array','BigUint64Array',
+    'Intl','Error','TypeError','RangeError','SyntaxError','ReferenceError',
+    'EvalError','URIError','URL','URLSearchParams','TextEncoder','TextDecoder',
+    'AbortController','AbortSignal','Buffer','process','require','module','exports',
+    '__filename','__dirname','setTimeout','clearTimeout','setInterval','clearInterval',
+    'queueMicrotask','structuredClone','atob','btoa','parseInt','parseFloat','isNaN',
+    'isFinite','encodeURI','decodeURI','encodeURIComponent','decodeURIComponent'
+  ]);
+  const safeProcessMembers=new Set([
+    'env','platform','arch','versions','version','release','argv','execArgv','pid',
+    'ppid','cwd','uptime','hrtime','memoryUsage','cpuUsage','getuid','getgid',
+    'getgroups','title','exitCode','stdout','stderr','stdin','nextTick',
+    'allowedNodeEnvironmentFlags','config','features','sourceMapsEnabled','report',
+    'resourceUsage','connected','channel','send','disconnect','kill','on','off',
+    'once','listeners','eventNames','hasUncaughtExceptionCaptureCallback',
+    'getBuiltinModule','mainModule','binding','_linkedBinding','dlopen',
+    'moduleLoadList','debugPort','umask','chdir','abort','emitWarning','emit',
+    'removeListener','addListener','prependListener','prependOnceListener',
+    'removeAllListeners','listenerCount','rawListeners','setMaxListeners',
+    'getMaxListeners','getActiveResourcesInfo'
+  ]);
+  /** @param {AstNode|null} parent @param {string|number|null} key */
   function grammarIdentifier(parent,key) {
     if(parent?.type==='MemberExpression'&&key==='property'&&!parent.computed)return true;
     if((parent?.type==='Property'||parent?.type==='MethodDefinition'||
@@ -401,25 +426,42 @@ function hasUnprovedAmbientReferences(ast) {
     if(parent?.type==='LabeledStatement'&&key==='label')return true;
     return (parent?.type==='BreakStatement'||parent?.type==='ContinueStatement')&&key==='label';
   }
-  /** @param {AstNode} node @param {AstNode|null} parent @param {string|null} key @param {AstNode[]} ancestors */
+  /** @param {AstNode} node @param {AstNode|null} parent @param {string|number|null} key @param {AstNode[]} ancestors */
   function admittedAmbient(node,parent,key,ancestors) {
-    if(node.name==='undefined'||node.name==='NaN'||node.name==='Infinity')return true;
-    if(parent?.type!=='MemberExpression'||key!=='object'||parent.computed||
-       parent.optional||parent.property?.type!=='Identifier')return false;
-    const call=ancestors[ancestors.length-2];
-    if(call?.type!=='CallExpression'||call.callee!==parent||call.optional)return false;
-    if(node.name==='JSON'&&parent.property.name==='stringify')return true;
-    if(node.name==='console'&&parent.property.name==='log') {
+    if(node.name==='console') {
+      if(parent?.type!=='MemberExpression'||key!=='object'||parent.computed||
+         parent.optional||parent.property?.type!=='Identifier'||parent.property.name!=='log')return false;
+      const call=ancestors[ancestors.length-2];
       const statement=ancestors[ancestors.length-3];
-      return statement?.type==='ExpressionStatement'&&statement.expression===call;
+      return call?.type==='CallExpression'&&call.callee===parent&&!call.optional&&
+        statement?.type==='ExpressionStatement'&&statement.expression===call;
     }
-    return false;
+    if(node.name==='JSON') {
+      if(parent?.type!=='MemberExpression'||key!=='object'||parent.computed||
+         parent.optional||parent.property?.type!=='Identifier'||
+         !['stringify','parse'].includes(parent.property.name))return false;
+      const call=ancestors[ancestors.length-2];
+      return call?.type==='CallExpression'&&call.callee===parent&&!call.optional;
+    }
+    return safeAmbientNames.has(node.name);
   }
   walk(ast,(node,parent,key,ancestors)=>{
-    if(node.type==='ThisExpression'||node.type==='MetaProperty'||
-       node.type==='WithStatement'||node.type==='ImportExpression') {
+    if(node.type==='ThisExpression'||node.type==='WithStatement') {
       opaque=true;
       return;
+    }
+    if(node.type==='ImportExpression') {
+      const specifier=node.source?.type==='Literal'?node.source.value:null;
+      if(typeof specifier!=='string'||!specifier.startsWith('node:'))opaque=true;
+      return;
+    }
+    if(node.type==='MemberExpression'&&node.object?.type==='Identifier'&&
+       node.object.name==='process') {
+      const property=!node.computed&&node.property?.type==='Identifier'
+        ?node.property.name:null;
+      const visible=scopes.get('process');
+      const isLocal=visible&&[...visible].some(scope=>ancestors.includes(scope));
+      if(!isLocal&&!safeProcessMembers.has(property))opaque=true;
     }
     if(node.type!=='Identifier'||grammarIdentifier(parent,key))return;
     const visible=scopes.get(node.name);
@@ -429,7 +471,6 @@ function hasUnprovedAmbientReferences(ast) {
   });
   return opaque;
 }
-
 /**
  * Resolve bounded compile-time computed own keys only when a same-scope
  * immutable key initializer executes before the private owner is created.
@@ -1405,7 +1446,6 @@ function singleUseFactoryObject(ast,bindings,expression) {
  * @returns {{code:string,objects:number,properties:number}}
  */
 function renameLocalProperties(source, ast, options) {
-  if(hasUnprovedAmbientReferences(ast))return {code:source,objects:0,properties:0};
   const bindings = collectBindings(ast);
   /** @type {{node:AstNode,name:string,properties:AstNode[]}[]} */
   const candidates = [];
