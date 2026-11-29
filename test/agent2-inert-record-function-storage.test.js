@@ -24,6 +24,19 @@ const variants=[
     answer:17
   },
   {
+    name:'const-arrow-function-in-private-record',
+    source:[
+      'const record={__proto__:null};',
+      'const payload={answer:7,addend:9};',
+      'const hidden=(input)=>input+payload.answer+payload.addend;',
+      'record.title=hidden;',
+      'export function sample(){return hidden(1);}'
+    ].join('\n'),
+    observesSource:false,
+    shouldRename:true,
+    answer:17
+  },
+  {
     name:'own-title-data-private-record',
     source:[
       'const record={title:""};',
