@@ -4628,11 +4628,13 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
     if(node.type==='CallExpression'&&node.callee.type==='Identifier'&&
        objectAssignAliases.has(node.callee.name)&&(/** @type {AstNode[]} */ (node.arguments)).some(argument=>
          isGlobalRootExpression(argument,[...ancestors,node])))observed=true;
-    const directSetPrototypeOf=node.callee.type==='MemberExpression'&&
+    const directSetPrototypeOf=node.type==='CallExpression'&&
+      node.callee.type==='MemberExpression'&&
       ['Object','Reflect'].includes(node.callee.object.type==='Identifier'?node.callee.object.name:'')&&
       (node.callee.computed?knownKey(node.callee.property):
         node.callee.property.type==='Identifier'?node.callee.property.name:null)==='setPrototypeOf';
-    const aliasedSetPrototypeOf=node.callee.type==='Identifier'&&
+    const aliasedSetPrototypeOf=node.type==='CallExpression'&&
+      node.callee.type==='Identifier'&&
       (objectSetPrototypeOfAliases.has(node.callee.name)||
        reflectSetPrototypeOfAliases.has(node.callee.name));
     if(node.type==='CallExpression'&&(directSetPrototypeOf||aliasedSetPrototypeOf)&&
