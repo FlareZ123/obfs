@@ -201,7 +201,7 @@ async function run(rounds=13,compact=false){
         budget,cpuBudget,
         strictOverBudgetPairs:nativeMs.filter((ms,index)=>snoMs[index]>2.5*ms).length,
         strictCpuOverBudgetPairs:nativeCpuMs.filter((ms,index)=>snoCpuMs[index]>2.5*ms).length,
-        allOutputsEquivalent:true,warmup:leafWarmup
+        allOutputsEquivalent:true,warmup
       });
     }
     // Direct selected-function stress detects overhead diluted by the
@@ -265,7 +265,7 @@ async function run(rounds=13,compact=false){
         cpuBudget:pairedBudgetBound(nativeCpuMs,snoCpuMs),
         strictOverBudgetPairs:nativeMs.filter((ms,index)=>snoMs[index]>2.5*ms).length,
         strictCpuOverBudgetPairs:nativeCpuMs.filter((ms,index)=>snoCpuMs[index]>2.5*ms).length,
-        allOutputsEquivalent:true,warmup
+        allOutputsEquivalent:true,warmup:leafWarmup
       });
     }
     const populations=[...rows,...leafRows];
