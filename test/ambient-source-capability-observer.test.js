@@ -152,10 +152,14 @@ test('global roots remain source-capable through this, proxies, prototypes, and 
   for(const [source,sourceType] of [
     ['this.ambientFilesystem.source;','script'],
     ['const root=new Proxy(globalThis,{});root.ambientFilesystem.source;','module'],
+    ['const root=Proxy.revocable(globalThis,{}).proxy;root.ambientFilesystem.source;','module'],
     ['const root=Object.create(globalThis);root.ambientFilesystem.source;','module'],
+    ['const root={};Object.setPrototypeOf(root,globalThis);root.ambientFilesystem.source;','module'],
+    ['const root={};Reflect.setPrototypeOf(root,globalThis);root.ambientFilesystem.source;','module'],
     ['const copy={...globalThis};copy.ambientFilesystem.source;','module'],
     ['const copy=Object.assign({},globalThis);copy.ambientFilesystem.source;','module'],
-    ['Object.assign({},globalThis);','module']
+    ['Object.assign({},globalThis);','module'],
+    ['const assign=Object.assign;assign({},globalThis);','module']
   ])assert.equal(observes(source,sourceType),true,source);
 });
 
@@ -164,6 +168,8 @@ test('ordinary object copies and module-top-level this remain eligible',()=>{
     ['const root={};root.ambientFilesystem.source;','module'],
     ['const root=Object.create({});root.ambientFilesystem.source;','module'],
     ['const copy={...{known:1}};copy.known;','module'],
+    ['const assign=Object.assign;assign({}, {known:1});','module'],
+    ['const root={};Object.setPrototypeOf(root,{});root.known;','module'],
     ['const read=()=>this;','module']
   ])assert.equal(observes(source,sourceType),false,source);
 });
