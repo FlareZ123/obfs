@@ -601,6 +601,7 @@ function collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,i
  * analysis; the booleans gate reflection and exported-reader extensions.
  * @param {AstNode} ast
  * @param {string} rootName
+ * @param {Map<string,number>} bindings
  * @param {Map<string,any>} [importedIdentityFunctions]
  * @param {Map<string,any>} [importedConsumers]
  * @param {Map<string,any>} [importedConstantKeys]
