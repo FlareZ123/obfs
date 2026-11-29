@@ -4318,7 +4318,7 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
         const parameter=parameters[index];
         const argument=invocation.args[index];
         if(parameter.type==='RestElement') {
-          if(invocation.args.slice(index).some((/** @type {AstNode} */ value)=>value&&
+          if(invocation.args.slice(index).some((/** @type {AstNode|null} */ value)=>value&&
              isGlobalRootExpression(value,[...ancestors,node]))&&
              markAmbientParameterPattern(parameter,invocation.target))
             parameterFlowChanged=true;
