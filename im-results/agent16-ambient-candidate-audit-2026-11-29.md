@@ -16,7 +16,7 @@ This review found no new runtime mismatch in the exact Agent 1 ambient run exami
 ### Agent 1 ambient candidate
 
 - Branch: `agent1/ambient-source-capability-guard-20261129`
-- Inspected baseline head: `0a43ef3a16a28f824e6f9ec15746cb3d2744b289`; Agent 16 follow-up test head: `0805fe9f9958d7437b9eddf56fad4da2dc851259`
+- Inspected baseline head: `0a43ef3a16a28f824e6f9ec15746cb3d2744b289`; Agent 16 latest test head: `789bcf44e87b55f8587577a9210e3fca97373971`
 - Workflow [46300249524](https://github.com/FlareZ123/obfs/actions/runs/46300249524):
   - Ubuntu and Windows each passed all 555 behavioral tests.
   - Both then failed `sims/imported-constant-key-fuzz.js:68`, case 0: expected two cross-file property rewrites, received zero.
@@ -24,7 +24,7 @@ This review found no new runtime mismatch in the exact Agent 1 ambient run exami
 
 The failing fuzz fixture uses `globalThis[key]` with an imported, generated custom property name. The ambient scanner treats unknown custom properties on a global root as potentially host-controlled. Under the hostile-host threat model, an accessor on that property can inspect distributed source bytes; the scanner should not be weakened merely to recover this yield.
 
-**Implemented test-contract repair, validation pending:** commit `9c805a3d524074ccd3e75116e571be037110b848` changes the fuzz fixture's positive compile to pass `trustedAmbientGlobals:[name]` and adds a paired untrusted compile that asserts zero cross-file property rewrites plus runtime parity. The 2-rewrite and static-normalizer assertions remain on the explicitly trusted path. Manual transformation semantics run [46308425446](https://github.com/FlareZ123/obfs/actions/runs/46308425446) was dispatched on that exact head and remained queued as of 2026-11-29 20:47Z; do not count the repair as validated until it completes.
+**Implemented test-contract repair, validation pending:** commit `9c805a3d524074ccd3e75116e571be037110b848` changes the fuzz fixture's positive compile to pass `trustedAmbientGlobals:[name]` and adds a paired untrusted compile that asserts zero cross-file property rewrites plus runtime parity. The 2-rewrite and static-normalizer assertions remain on the explicitly trusted path. Manual transformation semantics run [46308665679](https://github.com/FlareZ123/obfs/actions/runs/46308665679) was dispatched on the latest exact head `789bcf4` and remained queued as of 2026-11-29 20:49Z; do not count the repair as validated until it completes. The earlier queued run 46308425446 was cancelled to avoid duplicate CI.
 
 ### Agent 2 trusted-ambient handoff
 
@@ -35,7 +35,7 @@ Agent 2's message records focused run [46284889994](https://github.com/FlareZ123
 
 Important review correction: the missing `trustedAmbientGlobals` parameter on Agent 1's `safeClosedCallerRecordRead` is **not established as a defect**. That routine tracks host-callable and Reflect/Object effects; a source-reader trust assertion does not necessarily certify the value's type or effects. Agent 2's 50-case pass did not require threading the set into that routine. Do not add such an exemption without a targeted test.
 
-A verified SCO-specific omission was found on baseline head `0a43ef3`: the SCO preflight passed `trustedAmbientGlobalSet` to `observesDistributedSource`, but `src/sco.js:610` called `renameCrossFileProperties(normalized, seed)` without the set. Agent 16 fixed that call in commit `5971abe5cec9c09e00ce24bcf39f193e141764bb` and added paired trusted-positive/untrusted-negative SCO tests in `0805fe9f9958d7437b9eddf56fad4da2dc851259`. Focused `manual-validation.yml` run [46308063096](https://github.com/FlareZ123/obfs/actions/runs/46308063096) was dispatched against that exact test head and remained queued as of 2026-11-29 20:45Z; treat the fix as unvalidated until the run completes.
+A verified SCO-specific omission was found on baseline head `0a43ef3`: the SCO preflight passed `trustedAmbientGlobalSet` to `observesDistributedSource`, but `src/sco.js:610` called `renameCrossFileProperties(normalized, seed)` without the set. Agent 16 fixed that call in commit `5971abe5cec9c09e00ce24bcf39f193e141764bb` and added paired trusted-positive/untrusted-negative SCO tests in `0805fe9f9958d7437b9eddf56fad4da2dc851259`. Focused `manual-validation.yml` run [46308660800](https://github.com/FlareZ123/obfs/actions/runs/46308660800) was dispatched against latest test head `789bcf4`, including a third narrow-trust negative proving that trusting `UNRELATED_FIXTURE` does not admit a separate `globalThis.ambientFilesystem.source` path. It remained queued as of 2026-11-29 20:49Z; treat the fix as unvalidated until the run completes. The earlier queued run 46308063096 was cancelled to avoid duplicate CI.
 
 ### Agent 3 expanded ambient falsifier matrix
 
