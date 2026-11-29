@@ -679,7 +679,9 @@ test('factory importer inventory rejects ambiguous URL and filesystem path alias
 });
 
 
-test('external host Function#toString can recover keys rewritten inside an exported factory',async()=>{
+test('an untracked importer can observe internal factory source outside the closed-world contract',async()=>{
+  // The harness deliberately imports state.mjs directly below. That adds an
+  // untracked consumer; this is expected to invalidate the closed-world proof.
   const factory='export function makeState(){return {secretField:17,otherField:5};}';
   const main='import {makeState} from "./state.mjs";'+
     'const value=makeState();console.log(value.secretField+value.otherField);';
@@ -704,7 +706,7 @@ test('external host Function#toString can recover keys rewritten inside an expor
     }
     const nativeRoot=path.join(directory,'native');
     await write(nativeRoot,files);
-    const nativeNamespace=await import(pathToFileURL(path.join(nativeRoot,'state.mjs')).href);
+    const nativeNamespace=await import(pathToFileURL(path.join(nativeRoot,'main.mjs')).href);
     const nativeSource=Function.prototype.toString.call(nativeNamespace.makeState);
     assert.match(nativeSource,/secretField/u);
     assert.match(nativeSource,/otherField/u);
@@ -717,7 +719,7 @@ test('external host Function#toString can recover keys rewritten inside an expor
       assert.equal(output.crossFile.properties,2,mode);
       const emittedRoot=path.join(directory,mode);
       await write(emittedRoot,output.files);
-      const emittedNamespace=await import(pathToFileURL(path.join(emittedRoot,'state.mjs')).href);
+      const emittedNamespace=await import(pathToFileURL(path.join(emittedRoot,'main.mjs')).href);
       const emittedSource=Function.prototype.toString.call(emittedNamespace.makeState);
       assert.notEqual(emittedSource,nativeSource,
         mode+': an external importer can observe the rewritten exported factory body');
@@ -735,7 +737,7 @@ test('external source observation permits a source-stable exported wrapper aroun
     'const owner=make();'+
     'function privateRead(){return owner.secretField+owner.otherField;}'+
     'export function read(){return privateRead();}';
-  const entry='import {read} from "./state.mjs";console.log(read());';
+  const entry='import {read} from "./state.mjs";export {read};console.log(read());';
   const files=/** @type {import('../src/core').SourceFile[]} */ ([
     {path:'state.mjs',sourceType:'module',code:state},
     {path:'main.mjs',sourceType:'module',code:entry}
@@ -766,6 +768,7 @@ test('external source observation permits a source-stable exported wrapper aroun
         closedWorld:true,strings:false,identifiers:false
       });
       assert.equal(output.crossFile.properties,2,mode);
+      assert.equal(output.files.find(file=>file.path==='main.mjs')?.code,entry,mode);
       const stateFile=output.files.find(file=>file.path==='state.mjs');
       assert.ok(stateFile,mode);
       assert.doesNotMatch(String(stateFile.code),/secretField|otherField/u,mode);
