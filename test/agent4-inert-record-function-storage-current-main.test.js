@@ -312,6 +312,33 @@ const variants=[
     observesSource:true,
     shouldRename:false,
     answer:17
+  },
+  {
+    name:'same-spelled-shadowed-record-is-not-private',
+    source:[
+      'const record={__proto__:null};',
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'record.title=hidden;',
+      '{const record={__proto__:null};record.title=hidden;}',
+      'export function sample(){return hidden(1);}'
+    ].join('\\n'),
+    observesSource:false,
+    shouldRename:false,
+    answer:17
+  },
+  {
+    name:'value-producing-record-assignment-is-not-private',
+    source:[
+      'const record={__proto__:null};',
+      'const payload={answer:7,addend:9};',
+      'function hidden(input){return input+payload.answer+payload.addend;}',
+      'const stored=(record.title=hidden);',
+      'export function sample(){return hidden(1);}'
+    ].join('\\n'),
+    observesSource:false,
+    shouldRename:false,
+    answer:17
   }
 ];
 const runner=[
@@ -498,4 +525,92 @@ test('classic sibling script source observer vetoes private-function rewrite',()
   });
   const emitted=executeSharedScripts(output.files.map(file=>String(file.code)));
   assert.deepEqual(emitted,baseline);
+});
+
+
+/**
+ * Execute a graph through a chosen entry module, allowing an imported
+ * consumer to exercise a private owner in another file.
+ * @param {Array<{path:string,code:string}>} files
+ * @param {string} entryPath
+ * @returns {{answer:number}}
+ */
+function executeImportedConsumerGraph(files,entryPath){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'obfs-agent4-record-consumer-'));
+  try{
+    for(const file of files)fs.writeFileSync(path.join(dir,file.path),file.code);
+    fs.writeFileSync(path.join(dir,'runner.mjs'),[
+      'await import("./'+entryPath+'");',
+      'process.stdout.write(JSON.stringify({answer:globalThis.answer})+"\\\\n");'
+    ].join('\\n'));
+    const result=spawnSync(process.execPath,[path.join(dir,'runner.mjs')],{
+      cwd:dir,encoding:'utf8',timeout:15000
+    });
+    assert.equal(result.status,0,result.stderr||result.error?.message);
+    return JSON.parse(result.stdout);
+  }finally{
+    fs.rmSync(dir,{force:true,recursive:true});
+  }
+}
+
+test('private inert record storage preserves a cross-file ESM consumer',()=>{
+  const sources=[
+    {
+      path:'a.mjs',sourceType:'module',code:[
+        'const payload={answer:7,addend:9};',
+        'function hidden(input){return input+payload.answer+payload.addend;}',
+        'const record={__proto__:null,title:hidden};',
+        'export function sample(input){return hidden(input);}'
+      ].join('\\n')
+    },
+    {
+      path:'b.mjs',sourceType:'module',code:[
+        'import {sample} from "./a.mjs";',
+        'globalThis.answer=sample(1);'
+      ].join('\\n')
+    }
+  ];
+  const baseline=executeImportedConsumerGraph(
+    sources.map(file=>({path:file.path,code:file.code})),'b.mjs');
+  assert.deepEqual(baseline,{answer:17});
+  for(const mode of ['coo','sco','sno']){
+    const output=obfuscateFiles(sources,{
+      mode,seed:'agent4-inert-record-cross-file-'+mode,
+      closedWorld:true,identifiers:false,properties:true,strings:false
+    });
+    const emitted=executeImportedConsumerGraph(
+      output.files.map(file=>({path:file.path,code:String(file.code)})),'b.mjs');
+    assert.deepEqual(emitted,baseline,mode+' cross-file native/emitted');
+    const owner=output.files.find(file=>file.path==='a.mjs');
+    assert.ok(owner);
+    assert.ok(owner.metrics.properties>=2,
+      'the private record must not suppress the captured cross-file owner proof');
+  }
+});
+
+test('private inert record storage is admitted in a nested lexical block',()=>{
+  const source=[
+    'export function sample(){',
+    '  const payload={answer:7,addend:9};',
+    '  function hidden(input){return input+payload.answer+payload.addend;}',
+    '  {',
+    '    const record={__proto__:null};',
+    '    record.title=hidden;',
+    '  }',
+    '  return hidden(1);',
+    '}'
+  ].join('\\n');
+  const baseline=execute(source);
+  assert.equal(baseline.answer,17);
+  for(const mode of ['coo','sco','sno']){
+    const output=obfuscateFiles([{
+      path:'case.mjs',sourceType:'module',code:source
+    }],{
+      mode,seed:'agent4-inert-record-nested-block-'+mode,
+      closedWorld:true,identifiers:false,properties:true,strings:false
+    }).files[0];
+    assert.deepEqual(execute(String(output.code)),baseline,mode+' nested native/emitted');
+    assert.ok(output.metrics.properties>=2,
+      'a unique private record in a nested block must retain captured-owner yield');
+  }
 });
