@@ -7,7 +7,7 @@ const {spawnSync}=require('node:child_process');
 const {test}=require('node:test');
 const {obfuscateFiles}=require('../src');
 
-/** @type {{name:string,source:string,observesSource:boolean,answer:number}[]} */
+/** @type {{name:string,source:string,sourceType?:'module'|'script',observesSource:boolean,shouldRename:boolean,answer:number}[]} */
 const variants=[
   {
     name:'null-prototype-private-record',
@@ -32,6 +32,7 @@ const variants=[
       'export function sample(){return hidden(1);}'
     ].join('\n'),
     observesSource:false,
+    shouldRename:true,
     answer:17
   },
   {
@@ -72,6 +73,7 @@ const variants=[
       'export function sample(){return hidden(1);}'
     ].join('\n'),
     observesSource:true,
+    shouldRename:false,
     answer:17
   },
   {
@@ -85,6 +87,7 @@ const variants=[
       'export function sample(){return hidden(1);}'
     ].join('\n'),
     observesSource:true,
+    shouldRename:false,
     answer:17
   }
 ];
