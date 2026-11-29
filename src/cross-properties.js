@@ -1269,8 +1269,13 @@ function safeClosedCallerRecordRead(modules,module,member,ancestors) {
     for(const {origin,binding} of formalObjectPatterns) {
       if(!hostRoots.has(origin))continue;
       for(const property of binding.properties) {
-        if(property.type==='Property' && property.value.type==='Identifier')
-          hostCallAliases.add(property.value.name);
+        if(property.type!=='Property'||property.value.type!=='Identifier')continue;
+        const field=ownPropertyName(property);
+        // Explicitly trusted ambient fields are not opaque host callables.
+        // Preserve the narrow exception across the cross-file proof as well
+        // as the source-observer preflight.
+        if(field!==null&&trustedAmbientGlobals.has(field))continue;
+        hostCallAliases.add(property.value.name);
       }
     }
     // An ordinary object/array literal can hold a host capability. A
@@ -2007,9 +2012,10 @@ function isInertEarlierValue(value,ownerStart,primitives) {
  * speculating about the complete JavaScript object graph.
  * @param {SourceFile[]} files
  * @param {string} seed
+ * @param {Set<string>} [trustedAmbientGlobals]
  * @returns {{files:SourceFile[],objects:number,properties:number}}
  */
-function renameCrossFileProperties(files,seed) {
+function renameCrossFileProperties(files,seed,trustedAmbientGlobals=new Set()) {
   // Mixed executable formats can hide ESM consumers. The closed-world
   // integrator additionally promises that these explicitly declared inert
   // style/image/font assets are served with non-JavaScript MIME types and
