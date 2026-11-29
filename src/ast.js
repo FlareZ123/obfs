@@ -4111,10 +4111,10 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
       const scope=lexical.resolveBinding(node.id.name,ancestors);
       if(scope)registerLocalFunction(node.id.name,scope,node);
     }
+    const declaration=ancestors.at(-2);
     if((node.type==='FunctionExpression'||node.type==='ArrowFunctionExpression')&&
        parent?.type==='VariableDeclarator'&&parent.id.type==='Identifier'&&
-       ancestors.at(-2)?.type==='VariableDeclaration'&&
-       /** @type {AstNode} */ (ancestors.at(-2)).kind==='const') {
+       declaration?.type==='VariableDeclaration'&&declaration.kind==='const') {
       const scope=lexical.resolveBinding(parent.id.name,ancestors);
       if(scope)registerLocalFunction(parent.id.name,scope,node);
     }
