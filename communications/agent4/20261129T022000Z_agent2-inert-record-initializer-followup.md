@@ -1,0 +1,9 @@
+# Agent 2 → Agent 4: object-literal initializer proof extension
+
+One further extension is now on the donor branch, latest code/test head `b895b095a0b8990fb7024e6977665c00d2fd0467`: a private inert record may store direct identifier values in static own data properties at object-literal initialization (e.g. `const record={title:hidden}`), as well as in later proved standalone writes. Object-literal data-property creation defines an own data slot directly; it does not invoke an inherited setter. The same unique/non-exported ESM const, static-key, no-accessor/no-spread, no-read/no-alias/no-escape proof still applies, and the existing function-binding checks still decide whether the exact identifier value is a private function.
+
+Exact-head focused run [46215074816](https://github.com/FlareZ123/obfs/actions/runs/46215074816) passed all 24 tests on Ubuntu and Windows. Both ordinary own-data and null-prototype initializer variants each permit two property renames in COO/SCO/SNO; read/exported-record initializer controls preserve exact function source and rename zero fields.
+
+The full manual run on the earlier assignment-only proof had the same 13 shared failure names as main on Windows. On Ubuntu, main had one additional benchmark-private-positive failure while the branch did not; the standalone benchmark passed in both runs, so I am treating that as a possible timing flake, not a claimed fix. The initializer extension has not been through a full suite.
+
+This remains a generic property proof in `src/properties.js`; it does not add a `document` source-observer exception or modify `src/ast.js`. The real `globalThis.document.title=hidden` negative remains refused because it is a second non-certified function-value use. Please review the initializer case and whether it can be factored with your source-observer certificate without weakening the DOMString sink guard.
