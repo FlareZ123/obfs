@@ -3451,8 +3451,192 @@ function observesFunctionSource(ast,importedStrings=new Map(),importedCloneFunct
   return observed;
 }
 
+/** @type {Set<string>} */
+const knownAmbientIdentifiers=new Set([
+  'undefined','NaN','Infinity','arguments',
+  'globalThis','global','window','self','top','parent','opener','frames',
+  'console','JSON','Math','Date','Array','Object','Reflect',
+  'String','Number','Boolean','BigInt','Symbol','RegExp',
+  'Error','EvalError','RangeError','ReferenceError','SyntaxError','TypeError','URIError','AggregateError',
+  'Promise','Map','Set','WeakMap','WeakSet','WeakRef','FinalizationRegistry','Proxy',
+  'ArrayBuffer','SharedArrayBuffer','DataView','Atomics','WebAssembly',
+  'Int8Array','Uint8Array','Uint8ClampedArray','Int16Array','Uint16Array',
+  'Int32Array','Uint32Array','Float32Array','Float64Array','BigInt64Array','BigUint64Array',
+  'parseInt','parseFloat','isNaN','isFinite','encodeURI','decodeURI',
+  'encodeURIComponent','decodeURIComponent','escape','unescape',
+  'queueMicrotask','setTimeout','clearTimeout','setInterval','clearInterval',
+  'setImmediate','clearImmediate','requestAnimationFrame','cancelAnimationFrame',
+  'requestIdleCallback','cancelIdleCallback','atob','btoa','structuredClone',
+  'URL','URLSearchParams','Headers','Request','Response','Blob','File','FormData',
+  'AbortController','AbortSignal','TextEncoder','TextDecoder',
+  'ReadableStream','WritableStream','TransformStream','CompressionStream','DecompressionStream',
+  'Event','EventTarget','CustomEvent','DOMException','Node','Element','HTMLElement','Document',
+  'MutationObserver','IntersectionObserver','ResizeObserver',
+  'XMLHttpRequest','FileReader','FileReaderSync','fetch','caches','CacheStorage',
+  'navigator','document','location','history','screen','performance','crypto',
+  'localStorage','sessionStorage','indexedDB','customElements',
+  'process','require','module','exports','__filename','__dirname','Buffer'
+]);
+
+/**
+ * Resolve lexical bindings sufficiently to distinguish a free runtime ambient
+ * name from a local, parameter, import, or closure binding. Dynamic scope is
+ * handled separately by the source-observer proof and remains fail-closed.
+ *
+ * @param {AstNode} ast
+ * @returns {{
+ *   isBound:(name:string,ancestors:AstNode[])=>boolean,
+ *   isReference:(node:AstNode,parent:AstNode|null,key:string|null)=>boolean
+ * }}
+ */
+function createLexicalBindingResolver(ast) {
+  const scopeTypes=new Set([
+    'Program','BlockStatement','FunctionDeclaration','FunctionExpression',
+    'ArrowFunctionExpression','CatchClause','ForStatement','ForInStatement',
+    'ForOfStatement','SwitchStatement','ClassDeclaration','ClassExpression',
+    'StaticBlock'
+  ]);
+  /** @type {Map<AstNode,Set<string>>} */
+  const bindingsByScope=new Map();
+  /** @type {Map<AstNode,AstNode|null>} */
+  const parentScopes=new Map();
+  /** @type {WeakSet<AstNode>} */
+  const bindingIdentifiers=new WeakSet();
+  walk(ast,node=>{
+    if(scopeTypes.has(node.type))bindingsByScope.set(node,new Set());
+  });
+  walk(ast,(node,parent,key,ancestors)=>{
+    if(!bindingsByScope.has(node))return;
+    let parentScope=null;
+    for(let i=ancestors.length-1;i>=0;i--) {
+      if(bindingsByScope.has(ancestors[i])) {
+        parentScope=ancestors[i];
+        break;
+      }
+    }
+    parentScopes.set(node,parentScope);
+  });
+  /** @param {AstNode[]} ancestors @returns {AstNode} */
+  function nearestScope(ancestors) {
+    for(let i=ancestors.length-1;i>=0;i--) {
+      if(bindingsByScope.has(ancestors[i]))return ancestors[i];
+    }
+    return ast;
+  }
+  /** @param {AstNode[]} ancestors @returns {AstNode} */
+  function nearestVarScope(ancestors) {
+    for(let i=ancestors.length-1;i>=0;i--) {
+      const candidate=ancestors[i];
+      if(candidate.type==='Program'||candidate.type==='StaticBlock'||
+         candidate.type==='FunctionDeclaration'||
+         candidate.type==='FunctionExpression'||
+         candidate.type==='ArrowFunctionExpression')return candidate;
+    }
+    return ast;
+  }
+  /**
+   * Add all identifiers bound by a declaration/destructuring pattern.
+   * @param {AstNode|null|undefined} pattern
+   * @param {AstNode} scope
+   * @returns {void}
+   */
+  function addPattern(pattern,scope) {
+    if(!pattern)return;
+    if(pattern.type==='Identifier') {
+      bindingIdentifiers.add(pattern);
+      bindingsByScope.get(scope)?.add(pattern.name);
+      return;
+    }
+    if(pattern.type==='RestElement') {
+      addPattern(pattern.argument,scope);
+      return;
+    }
+    if(pattern.type==='AssignmentPattern') {
+      addPattern(pattern.left,scope);
+      return;
+    }
+    if(pattern.type==='ArrayPattern') {
+      for(const element of pattern.elements)addPattern(element,scope);
+      return;
+    }
+    if(pattern.type==='ObjectPattern') {
+      for(const property of pattern.properties) {
+        if(property.type==='RestElement')addPattern(property.argument,scope);
+        else if(property.type==='Property')addPattern(property.value,scope);
+      }
+    }
+  }
+  walk(ast,(node,parent,key,ancestors)=>{
+    if(node.type==='VariableDeclarator') {
+      const scope=parent?.type==='VariableDeclaration'&&parent.kind==='var' ?
+        nearestVarScope(ancestors):nearestScope(ancestors);
+      addPattern(node.id,scope);
+    }
+    if(node.type==='FunctionDeclaration'||node.type==='FunctionExpression'||
+       node.type==='ArrowFunctionExpression') {
+      if(node.type==='FunctionDeclaration'&&node.id)
+        addPattern(node.id,nearestScope(ancestors));
+      if(node.type==='FunctionExpression'&&node.id)addPattern(node.id,node);
+      for(const parameter of node.params)addPattern(parameter,node);
+      if(node.type!=='ArrowFunctionExpression')
+        bindingsByScope.get(node)?.add('arguments');
+    }
+    if(node.type==='ClassDeclaration'&&node.id)
+      addPattern(node.id,nearestScope(ancestors));
+    if(node.type==='ClassExpression'&&node.id)addPattern(node.id,node);
+    if(node.type==='CatchClause'&&node.param)addPattern(node.param,node);
+    if(node.type==='ImportSpecifier'||node.type==='ImportDefaultSpecifier'||
+       node.type==='ImportNamespaceSpecifier')addPattern(node.local,ast);
+  });
+  /**
+   * Grammar-only identifier positions do not resolve a runtime binding.
+   * Shorthand property values are visited separately and remain references.
+   * @param {AstNode|null} parent
+   * @param {string|null} key
+   * @returns {boolean}
+   */
+  function isGrammarIdentifier(parent,key) {
+    if(!parent)return false;
+    if(parent.type==='MetaProperty')return true;
+    if(parent.type==='MemberExpression'&&key==='property'&&!parent.computed)return true;
+    if(['Property','MethodDefinition','PropertyDefinition'].includes(parent.type)&&
+       key==='key'&&!parent.computed)return true;
+    if(parent.type==='ImportSpecifier'&&key==='imported')return true;
+    if(parent.type==='ExportSpecifier'&&key==='exported')return true;
+    if(parent.type==='ImportAttribute'&&key==='key')return true;
+    if(['LabeledStatement','BreakStatement','ContinueStatement'].includes(parent.type)&&
+       key==='label')return true;
+    return false;
+  }
+  /**
+   * @param {string} name
+   * @param {AstNode[]} ancestors
+   * @returns {boolean}
+   */
+  function isBound(name,ancestors) {
+    let scope=nearestScope(ancestors);
+    while(scope) {
+      if(bindingsByScope.get(scope)?.has(name))return true;
+      scope=parentScopes.get(scope)??null;
+    }
+    return false;
+  }
+  /**
+   * @param {AstNode} node
+   * @param {AstNode|null} parent
+   * @param {string|null} key
+   * @returns {boolean}
+   */
+  function isReference(node,parent,key) {
+    return node.type==='Identifier'&&!bindingIdentifiers.has(node)&&
+      !isGrammarIdentifier(parent,key);
+  }
+  return {isBound,isReference};
+}
+
 /**
  * Source-byte observations are distinct from Function#toString: reading a
+
  * distributed .mjs file can reveal every identifier/property spelling even
  * when no runtime function object escapes. The precise file path may be built
  * dynamically, so source-capable APIs conservatively disable transformations
@@ -3467,6 +3651,7 @@ function observesFunctionSource(ast,importedStrings=new Map(),importedCloneFunct
  * @returns {boolean}
  */
 function observesDistributedSource(ast,importedStrings=new Map()) {
+  const lexical=createLexicalBindingResolver(ast);
   const fileModules=new Set(['fs','fs/promises','node:fs','node:fs/promises']);
   // Inspector sessions can request Debugger.getScriptSource from V8 for an
   // already-loaded script. This observes exact distributed source bytes
@@ -3490,6 +3675,14 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
     'getEntries','getEntriesByType','getEntriesByName',
     'decodedBodySize','encodedBodySize','transferSize']);
   const globals=new Set(['globalThis','window','self','global']);
+  const baseGlobalRoots=new Set(['globalThis','window','self','global','top','parent','opener']);
+  /** @type {Set<string>} */
+  const globalRootAliases=new Set();
+  /** @param {string} name @param {AstNode[]} ancestors @returns {boolean} */
+  function isGlobalRootName(name,ancestors) {
+    return globalRootAliases.has(name) ||
+      baseGlobalRoots.has(name) && !lexical.isBound(name,ancestors);
+  }
   // Resource timing methods can be called through a mutable property name
   // on performance itself, or a simple alias of globalThis.performance.
   const performanceRoots=new Set(['performance']);
@@ -3566,13 +3759,18 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
   let changed;
   do {
     changed=false;
-    walk(ast,node=>{
+    walk(ast,(node,parent,key,ancestors)=>{
       const binding=node.type==='VariableDeclarator' && node.id.type==='Identifier' ?
         node.id : node.type==='AssignmentExpression' && node.operator==='=' &&
           node.left.type==='Identifier' ? node.left : null;
       const initial=node.type==='VariableDeclarator' ? node.init :
         node.type==='AssignmentExpression' ? node.right : null;
       if(binding?.type==='Identifier' && initial?.type==='Identifier') {
+        if(isGlobalRootName(initial.name,[...ancestors,node]) &&
+           !globalRootAliases.has(binding.name)) {
+          globalRootAliases.add(binding.name);
+          changed=true;
+        }
         for(const roots of [globals,requireRoots,moduleRoots,processRoots,performanceRoots,documentRoots,documentWriterRoots,scriptElementRoots]) {
           if(roots.has(initial.name) && !roots.has(binding.name)) {
             roots.add(binding.name);
@@ -3718,6 +3916,58 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
     if(literal!==null)return literal;
     return property.type==='Identifier'?verifiedKeys.get(property.name)??null:null;
   }
+  /**
+   * Resolve a direct global-object reference, including aliases of window-like
+   * roots. Unknown property names on these roots are ambient capabilities.
+   * @param {AstNode|null|undefined} value
+   * @param {AstNode[]} ancestors
+   * @returns {boolean}
+   */
+  function isGlobalRootExpression(value,ancestors) {
+    if(value?.type==='Identifier')return isGlobalRootName(value.name,ancestors);
+    if(value?.type!=='MemberExpression')return false;
+    const key=value.computed?knownKey(value.property):
+      value.property.type==='Identifier'?value.property.name:null;
+    return key!==null&&baseGlobalRoots.has(key)&&
+      isGlobalRootExpression(value.object,ancestors);
+  }
+  // Propagate global-object provenance through member aliases and
+  // destructuring only after immutable computed keys have been verified.
+  let globalAliasChanged;
+  do {
+    globalAliasChanged=false;
+    walk(ast,(node,parent,key,ancestors)=>{
+      const binding=node.type==='VariableDeclarator'&&node.id.type==='Identifier'?
+        node.id:node.type==='AssignmentExpression'&&node.operator==='='&&
+          node.left.type==='Identifier'?node.left:null;
+      const value=node.type==='VariableDeclarator'?node.init:
+        node.type==='AssignmentExpression'?node.right:null;
+      if(binding?.type==='Identifier'&&isGlobalRootExpression(value,[...ancestors,node])&&
+         !globalRootAliases.has(binding.name)) {
+        globalRootAliases.add(binding.name);
+        globalAliasChanged=true;
+      }
+      const pattern=node.type==='VariableDeclarator'?node.id:
+        node.type==='AssignmentExpression'&&node.operator==='='?node.left:null;
+      if(pattern?.type==='ObjectPattern'&&isGlobalRootExpression(value,[...ancestors,node])) {
+        for(const property of pattern.properties) {
+          if(property.type!=='Property')continue;
+          const alias=property.value.type==='Identifier'?property.value:
+            property.value.type==='AssignmentPattern'&&
+              property.value.left.type==='Identifier'?property.value.left:null;
+          if(!alias)continue;
+          const field=property.computed?knownKey(property.key):
+            property.key.type==='Identifier'?property.key.name:
+              staticString(property.key);
+          if(field!==null&&baseGlobalRoots.has(field)&&
+             !globalRootAliases.has(alias.name)) {
+            globalRootAliases.add(alias.name);
+            globalAliasChanged=true;
+          }
+        }
+      }
+    });
+  }while(globalAliasChanged);
   /**
    * A simple ambient Performance root, including globalThis.performance,
    * can expose ESM byte sizes through an unknown computed method selection.
@@ -3877,7 +4127,11 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
       mayWriteIntegrityMarkup(argument.elements);
   }
   let observed=false;
-  walk(ast,node=>{
+  walk(ast,(node,parent,key,ancestors)=>{
+    if(lexical.isReference(node,parent,key)&&!lexical.isBound(node.name,ancestors)&&
+       !knownAmbientIdentifiers.has(node.name))observed=true;
+    if(node.type==='WithStatement'||node.type==='CallExpression'&&
+       node.callee.type==='Identifier'&&node.callee.name==='eval')observed=true;
     // HTMLScriptElement.integrity can pin another published script's exact
     // response bytes even when no static HTML asset declares SRI. The target
     // may be chosen dynamically, so conservatively retain the entire group.
@@ -4008,7 +4262,7 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
       for(const property of pattern.properties) {
         if(property.type!=='Property') {
           if(isProcessModuleRequire(target) || canReadLoaderRoot(target,null) ||
-             target.type==='Identifier' && globals.has(target.name))observed=true;
+             isGlobalRootExpression(target,[...ancestors,node]))observed=true;
           continue;
         }
         const field=property.computed ? knownKey(property.key) :
@@ -4016,16 +4270,18 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
           property.key.type==='Literal'&&typeof property.key.value==='string' ?
             property.key.value : null;
         if(isProcessModuleRequire(target) && canReachLoader('process',field) ||
-           canReadLoaderRoot(target,field) || target.type==='Identifier' &&
-           globals.has(target.name) &&
-           (field===null || browserReaders.has(field) ||
-            ['require','module'].includes(field)))observed=true;
+           canReadLoaderRoot(target,field) ||
+           isGlobalRootExpression(target,[...ancestors,node]) &&
+             (field===null || browserReaders.has(field) ||
+              !knownAmbientIdentifiers.has(field)))observed=true;
       }
     }
     if(node.type==='Identifier' && browserReaders.has(node.name))observed=true;
     if(node.type==='MemberExpression') {
       const key=node.computed ? knownKey(node.property) :
         node.property.type==='Identifier' ? node.property.name : null;
+      if(isGlobalRootExpression(node.object,[...ancestors,node])&&
+         (key===null||!knownAmbientIdentifiers.has(key)))observed=true;
       if(key!==null && (browserReaders.has(key) ||
         ['getBuiltinModule','createRequire','require'].includes(key)) ||
          key===null && node.computed &&
@@ -4063,8 +4319,9 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
       const root=node.arguments[0];
       const target=node.arguments[1] ? knownKey(node.arguments[1]) : null;
       if(['get','getOwnPropertyDescriptor'].includes(method??'')) {
-        if(root.type==='Identifier' && globals.has(root.name) &&
+        if(isGlobalRootExpression(root,[...ancestors,node]) &&
            (target===null || browserReaders.has(target) ||
+            !knownAmbientIdentifiers.has(target) ||
             ['require','process','module','getBuiltinModule','createRequire'].includes(target)))observed=true;
         if(canReadLoaderRoot(root,target) ||
            isProcessModuleRequire(root) && canReachLoader('process',target))observed=true;
@@ -4072,9 +4329,11 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
       // Enumerating module-registry descriptors exposes the loader root
       // without spelling the selected member in the local expression.
       if((node.callee.object.name==='Object' &&
-          ['getOwnPropertyDescriptors','keys','values','entries'].includes(method??'') ||
+          ['getOwnPropertyDescriptors','getOwnPropertyNames','getOwnPropertySymbols',
+            'keys','values','entries'].includes(method??'') ||
           node.callee.object.name==='Reflect' && method==='ownKeys') &&
-          (canReadLoaderRoot(root,null)||isProcessModuleRequire(root)))observed=true;
+          (canReadLoaderRoot(root,null)||isProcessModuleRequire(root)||
+           isGlobalRootExpression(root,[...ancestors,node])))observed=true;
     }
   });
   return observed;
