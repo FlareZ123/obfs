@@ -22,7 +22,7 @@ function bootstrap(){
     '  Function.prototype.bind=nativeBind;',
     '  const sources=captured.filter(fn=>typeof fn==="function")',
     '    .map(fn=>Function.prototype.toString.call(fn))',
-    '    .filter(text=>text.includes("privateRead("));',
+    '    .filter(text=>text.includes("privateRead(")||text.includes("owner.")||/_p[0-9a-f]{10}/u.test(text));',
     '  const answer={value:app.hot(4,6),boundSource:app.hot.toString(),sources};',
     '  const pre=document.createElement("pre");',
     '  pre.id="result";pre.textContent=btoa(JSON.stringify(answer));',
@@ -100,6 +100,8 @@ async function main(){
       'the public bound function reports the same generic source');
     assert.ok(native.sources.some(text=>text.includes('privateRead(')),
       'the browser must intercept the bound source-stable wrapper target');
+    assert.ok(!native.sources.some(text=>text.includes('owner.')),
+      'the native bound target must not include the unbound private helper source');
     assert.deepEqual(protectedResult.sources,native.sources,
       'the intercepted bound target source remains byte-identical');
     assert.ok(!protectedResult.sources.some(text=>/owner\.|_p[0-9a-f]{10}/u.test(text)),
