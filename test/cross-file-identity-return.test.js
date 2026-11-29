@@ -826,8 +826,7 @@ test('closed-world internal exported reader can rename its private factory owner
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'obfs-internal-exported-reader-'));
   try {
     /** @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
-    async function execute(sources) {
-      const root=path.join(directory,String(Math.random()));
+    async function execute(root,sources) {
       await fs.mkdir(root,{recursive:true});
       for(const file of sources)await atomicWrite(path.join(root,file.path),file.code);
       const result=spawnSync(process.execPath,[path.join(root,'entry.mjs')],{
@@ -836,8 +835,8 @@ test('closed-world internal exported reader can rename its private factory owner
       assert.equal(result.status,0,result.stderr);
       return result.stdout;
     }
-    assert.equal(await execute(files),'22\n');
-    assert.equal(await execute(output.files),'22\n');
+    assert.equal(await execute(path.join(directory,'native'),files),'22\n');
+    assert.equal(await execute(path.join(directory,'emitted'),output.files),'22\n');
   } finally {
     await fs.rm(directory,{recursive:true,force:true});
   }
