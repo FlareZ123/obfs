@@ -696,9 +696,9 @@ test('factory proof refuses an unlisted host-injected source reader outside the 
     /** @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
     async function execute(sources){
       for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
-      const result=spawnSync(process.execPath,[
-        '--import',path.join(dir,'host.mjs'),path.join(dir,'main.mjs')
-      ],{encoding:'utf8'});
+      const result=spawnSync(process.execPath,['--import','./host.mjs','./main.mjs'],{
+        cwd:dir,encoding:'utf8'
+      });
       assert.equal(result.status,0,result.stderr);
       return result.stdout;
     }
@@ -739,9 +739,9 @@ test('factory proof refuses an unlisted ambient getter that reads distributed so
     /** @param {typeof files|ReturnType<typeof obfuscateFiles>['files']} sources */
     async function execute(sources){
       for(const file of sources)await atomicWrite(path.join(dir,file.path),file.code);
-      const result=spawnSync(process.execPath,[
-        '--import',path.join(dir,'host.mjs'),path.join(dir,'main.mjs')
-      ],{encoding:'utf8'});
+      const result=spawnSync(process.execPath,['--import','./host.mjs','./main.mjs'],{
+        cwd:dir,encoding:'utf8'
+      });
       assert.equal(result.status,0,result.stderr);
       return result.stdout;
     }
