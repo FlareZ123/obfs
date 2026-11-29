@@ -314,10 +314,14 @@ function collectBindingScopes(ast) {
 
 /**
  * Prove direct function values stored only in a private, inert local record.
- * The record must be a unique const object literal with only primitive data
- * fields, and every binding reference must be a standalone write to an own
- * data slot or to a null-prototype record. Reads, aliases, escapes, accessors,
- * computed keys, and non-statement assignments remain unproved.
+ * The record must be a unique, non-exported const object literal with only
+ * static data properties whose values are primitive literals or direct
+ * identifiers. Identifier-valued properties are candidate storage edges;
+ * the function-binding proof still decides whether they are private.
+ * Every later record reference must be an in-scope, post-declaration,
+ * standalone noncomputed assignment to an own data slot or null-prototype
+ * record. Reads, aliases, escapes, accessors, computed keys, and non-statement
+ * assignments remain unproved.
  *
  * @param {AstNode} ast
  * @param {Map<string,number>} bindings
@@ -807,8 +811,9 @@ function proveLocalObject(ast, rootName, bindings, importedIdentityFunctions=new
     collectPrivateRecordFunctionStorageValues(ast,bindings,scopes,parents,identifierUses);
   // Source privacy is broader than the identity/consumer summaries above:
   // any uniquely bound function value used only as a direct call is private.
-  // A narrowly proved private inert-record data write is also nonescaping:
-  // the receiver cannot invoke a setter, be read, or be observed externally.
+  // A narrowly proved private inert-record data slot is also nonescaping:
+  // object-literal data initialization and simple writes cannot invoke an
+  // inherited setter, and the receiver cannot be read or observed externally.
   // Conversely, other storage, return, export, or argument uses can expose
   // the original body through Function#toString.
   const privateFunctionNodes=new Set(directInvokedArrows);
