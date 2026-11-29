@@ -54,10 +54,9 @@ async function execute(files,hostSource='globalThis.appTag=5;') {
       await atomicWrite(path.join(directory,file.path),file.code);
     }
     await atomicWrite(path.join(directory,'host.mjs'),hostSource);
-    const child=spawnSync(process.execPath,[
-      '--import',path.join(directory,'host.mjs'),
-      path.join(directory,'entry.mjs')
-    ],{encoding:'utf8',timeout:10000,maxBuffer:1024*1024});
+    const child=spawnSync(process.execPath,['--import','./host.mjs','./entry.mjs'],{
+      cwd:directory,encoding:'utf8',timeout:10000,maxBuffer:1024*1024
+    });
     if(child.error)throw child.error;
     assert.equal(child.status,0,child.stderr);
     return child.stdout.trim();
