@@ -4194,12 +4194,38 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
    * @param {AstNode[]} ancestors
    * @returns {{target:AstNode,args:(AstNode|null)[]}|null}
    */
+  const reflectApplyAliases=new Set();
+  walk(ast,(node,parent,key,ancestors)=>{
+    if(node.type!=='VariableDeclarator'||parent?.type!=='VariableDeclaration'||
+       parent.kind!=='const'||lexical.isBound('Reflect',[...ancestors,node]))return;
+    if(node.id.type==='Identifier'&&node.init?.type==='MemberExpression'&&
+       node.init.object.type==='Identifier'&&node.init.object.name==='Reflect'&&
+       (node.init.computed?knownKey(node.init.property):
+         node.init.property.type==='Identifier'?node.init.property.name:null)==='apply')
+      reflectApplyAliases.add(node.id.name);
+    if(node.id.type==='ObjectPattern'&&node.init?.type==='Identifier'&&
+       node.init.name==='Reflect') {
+      for(const property of node.id.properties) {
+        if(property.type!=='Property')continue;
+        const field=property.computed?knownKey(property.key):
+          property.key.type==='Identifier'?property.key.name:staticString(property.key);
+        const alias=property.value.type==='Identifier'?property.value:null;
+        if(field==='apply'&&alias)reflectApplyAliases.add(alias.name);
+      }
+    }
+  });
   function localInvocation(node,ancestors) {
     if(node.type==='NewExpression') {
       const target=resolveLocalFunction(node.callee,ancestors);
       return target?{target,args:expandLiteralCallArguments(node.arguments)}:null;
     }
     if(node.type!=='CallExpression')return null;
+    if(node.callee.type==='Identifier'&&reflectApplyAliases.has(node.callee.name)) {
+      const target=resolveLocalFunction(node.arguments[0],ancestors);
+      const list=node.arguments[2];
+      return target&&list?.type==='ArrayExpression'?
+        {target,args:expandLiteralCallArguments(list.elements)}:null;
+    }
     if(node.callee.type==='MemberExpression') {
       const method=node.callee.computed?knownKey(node.callee.property):
         node.callee.property.type==='Identifier'?node.callee.property.name:null;
@@ -4210,10 +4236,12 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
         return target&&list?.type==='ArrayExpression'?
           {target,args:expandLiteralCallArguments(list.elements)}:null;
       }
-      if(method==='call'||method==='apply') {
+      if(method==='call'||method==='apply'||method==='bind') {
         const target=resolveLocalFunction(node.callee.object,ancestors);
         if(!target)return null;
         if(method==='call')
+          return {target,args:expandLiteralCallArguments(node.arguments.slice(1))};
+        if(method==='bind')
           return {target,args:expandLiteralCallArguments(node.arguments.slice(1))};
         const list=node.arguments[1];
         return list?.type==='ArrayExpression'?
@@ -4223,6 +4251,60 @@ function observesDistributedSource(ast,importedStrings=new Map(),trustedAmbientG
     const target=resolveLocalFunction(node.callee,ancestors);
     return target?{target,args:expandLiteralCallArguments(node.arguments)}:null;
   }
+  // Exported callables may be invoked by a host outside the supplied module
+  // graph. Treat their object parameters as ambient roots unless the caller
+  // contract is explicitly narrowed by a future inter-module proof.
+  /** @param {AstNode|null|undefined} fn @returns {void} */
+  function markExportedCallable(fn) {
+    if(!fn)return;
+    if(fn.type==='FunctionDeclaration'||fn.type==='FunctionExpression'||
+       fn.type==='ArrowFunctionExpression') {
+      for(const parameter of fn.params)markAmbientParameterPattern(parameter,fn);
+      return;
+    }
+    if(fn.type==='ClassDeclaration'||fn.type==='ClassExpression') {
+      walk(fn,child=>{
+        if(child.type==='MethodDefinition'&&child.value)
+          for(const parameter of child.value.params)
+            markAmbientParameterPattern(parameter,child.value);
+      });
+      return;
+    }
+    if(fn.type==='ObjectExpression') {
+      walk(fn,child=>{
+        if((child.type==='FunctionExpression'||child.type==='ArrowFunctionExpression')&&
+           child.params)for(const parameter of child.params)
+            markAmbientParameterPattern(parameter,child);
+      });
+    }
+  }
+  walk(ast,(node,parent,key,ancestors)=>{
+    if(node.type!=='ExportNamedDeclaration'&&node.type!=='ExportDefaultDeclaration')return;
+    const declaration=node.declaration;
+    if(declaration) {
+      if(declaration.type==='FunctionDeclaration'||declaration.type==='FunctionExpression'||
+         declaration.type==='ArrowFunctionExpression'||declaration.type==='ClassDeclaration'||
+         declaration.type==='ClassExpression'||declaration.type==='ObjectExpression')
+        markExportedCallable(declaration);
+      else if(declaration.type==='VariableDeclaration') {
+        for(const declarator of declaration.declarations) {
+          if(declarator.id.type==='Identifier') {
+            const fn=resolveLocalFunction(declarator.id,[...ancestors,node,declaration]);
+            if(fn)markExportedCallable(fn);
+            else markExportedCallable(declarator.init);
+          } else markExportedCallable(declarator.init);
+        }
+      } else if(declaration.type==='Identifier') {
+        markExportedCallable(resolveLocalFunction(declaration,[...ancestors,node]));
+      }
+    }
+    if(node.type==='ExportNamedDeclaration'&&!node.source) {
+      for(const specifier of node.specifiers) {
+        if(specifier.type==='ExportSpecifier'&&specifier.local.type==='Identifier')
+          markExportedCallable(resolveLocalFunction(specifier.local,[...ancestors,node]));
+      }
+    }
+  });
   let parameterFlowChanged;
   do {
     parameterFlowChanged=false;
