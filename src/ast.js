@@ -3768,6 +3768,7 @@ function observesDistributedSource(ast,importedStrings=new Map()) {
     return current.computed?knownKey(current.property):
       current.property.type==='Identifier'?current.property.name:null;
   }
+  /** @param {string} name @returns {boolean} */
   function isKnownAmbientRoot(name) {
     return globals.has(name)||requireRoots.has(name)||moduleRoots.has(name)||
       processRoots.has(name)||performanceRoots.has(name)||documentRoots.has(name)||
